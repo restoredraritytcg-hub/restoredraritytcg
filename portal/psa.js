@@ -33,7 +33,7 @@ export function psaMoney(cards, P, extra = {}) {
   // Up front: every graded card's grading fee (first card / each after when on its own, add-on otherwise) + evaluations.
   for (const k of live) {
     const svc = String(k.service || "").trim();
-    if (k.grading) gradingFees += /^grading submission/i.test(svc) ? (soloSeen++ ? num(P.gradingNext) : num(gradeTier ? gradeTier.price : 15)) : num(P.gradingAddon);
+    if (k.grading) gradingFees += /^grading submission/i.test(svc) ? (soloSeen++ ? num(P.gradingNext) : num(gradeTier ? gradeTier.price : 20)) : num(P.gradingAddon);
     if (evalTier && svc.toLowerCase().startsWith(evalTier.title.toLowerCase())) evalFees += num(evalTier.price);
   }
   const lines = live.filter(isPsaCard).map((k) => {

@@ -81,7 +81,7 @@ create table if not exists public.cards (
   created_at    timestamptz not null default now(),
   unique (submission_id, card_number)
 );
--- Each card's own service (as written on the order, e.g. "Base Repair ($35) + Grading Submission ($5) — grading: PSA")
+-- Each card's own service (as written on the order, e.g. "Base Repair ($35) + Grading Submission ($10) — grading: PSA")
 -- and the grading company it's being submitted to ('' = not being graded).
 alter table public.cards add column if not exists service text not null default '';
 alter table public.cards add column if not exists grading text not null default '';

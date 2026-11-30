@@ -60,9 +60,9 @@ export const DEFAULT_PRICES = {
     },
     {
       "title": "Grading Submission (PSA, CGC, BGS, TAG)",
-      "price": 15,
+      "price": 20,
       "type": "grading",
-      "desc": "We package your card and submit it to the grading company you choose: PSA, CGC, BGS or TAG. The grading company\u2019s own fees are separate (see How grading fees work).",
+      "desc": "Restored Rarity packs the card and submits it to PSA, CGC, BGS, or TAG. The grading company’s own fees are separate (see How grading fees work). The grading company alone assigns the grade.",
       "sub": ""
     }
   ],
@@ -87,8 +87,8 @@ export const DEFAULT_PRICES = {
     }
   ],
   "slabAddon": 10,
-  "gradingNext": 5,
-  "gradingAddon": 5,
+  "gradingNext": 10,
+  "gradingAddon": 10,
   "psaPay": { "atShip": 50, "laterDays": 14, "dueHours": 72 },
   "psaLevels": [
     { "name": "Value", "price": 39.99, "maxValue": 500, "days": "90–100 business days" },
@@ -393,7 +393,7 @@ function check(P) {
   }
   if ((P.evalBulk || []).length && !P.services.some(isEvalSvc)) return "Bulk evaluation pricing needs a Grade-Ready Evaluation service.";
   if (!(P.slabAddon >= 0)) return "The slab cracking add-on needs a price.";
-  if (!(P.gradingNext >= 0) || !(P.gradingAddon >= 0)) return "The grading submission prices need numbers (like 5).";
+  if (!(P.gradingNext >= 0) || !(P.gradingAddon >= 0)) return "The grading submission prices need numbers (like 10).";
   const seenL = new Set();
   for (const l of P.psaLevels || []) {
     if (!l.name) return "Every PSA level needs a name.";
