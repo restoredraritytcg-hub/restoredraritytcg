@@ -1,11 +1,12 @@
 // Admin portal: every customer, submission, card, scan and photo.
 import { api, DEMO, esc, $, $$, pill, STATUSES, renderReport, wireReport, thumbOf, mediaUrl, fmtDate,
   fmtDateTime, installLightbox, installHint, toast, customerLink, progressSteps, STAGE_LABEL,
-  pickedUpBox, pickedUpNote } from "./common.js";
-import * as U from "./scanupload.js";
-import { sitePage, quotePanel, wireQuote, currentPrices, saveServicesToSheet, saveGradingToSheet } from "./site.js";
-import { levelFromService } from "./psa.js";
-import { gradingPanel, wireGrading, stageLabel, isGrader } from "./grading.js";
+  pickedUpBox, pickedUpNote, classifyAdminAccess, renewSession, watchResume, reloadIfCodeIsStale,
+  signInMessage, pageHref, isAuthError, ASSET_VERSION } from "./common.js?v=20261201a";
+import * as U from "./scanupload.js?v=20261201a";
+import { sitePage, quotePanel, wireQuote, currentPrices, saveServicesToSheet, saveGradingToSheet } from "./site.js?v=20261201a";
+import { levelFromService } from "./psa.js?v=20261201a";
+import { gradingPanel, wireGrading, stageLabel, isGrader } from "./grading.js?v=20261201a";
 
 const app = $("#app");
 let S = null; // { customers, submissions, cards, scans, photos }
@@ -92,44 +93,99 @@ function wireEmailBar(s) {
 }
 
 // -------------------------------------------------------------------- auth
-async function start() {
-  if (DEMO) await import("./demo/demo-data.js").catch(() => {});
-  let session = null;
-  try { session = await api.session(); }
-  catch (err) { return loginPage(signInError(err)); }
-  if (!session) return loginPage();
-  if (!(await api.isAdmin().catch(() => false))) {
-    app.innerHTML = `<div class="empty" style="margin-top:40px">Signed in as ${esc(session.user.email)}, but this
-      account isn't on the admin list. Add it to the <b>admins</b> table in Supabase.<br><br>
-      <button class="btn" id="so">Sign out</button></div>`;
-    $("#so").onclick = async () => { await api.signOut(); location.reload(); };
-    return;
-  }
-  $("#topbar").hidden = false;
-  installHint("RR Portal");
-  $("#signout").onclick = async () => { await api.signOut(); location.reload(); };
-  // Installed as a phone app there's no browser reload, so offer one here.
-  $("#refresh").onclick = async () => {
-    const b = $("#refresh"); b.disabled = true; b.textContent = "Refreshing…";
-    try { await reload(); route(); syncHoldingCards(); toast("Up to date."); }
-    catch (err) { toast("Couldn't refresh: " + err.message); }
-    finally { b.disabled = false; b.textContent = "↻ Refresh"; }
-  };
-  await reload();
-  window.addEventListener("hashchange", route);
-  route();
-  syncHoldingCards();
+let shellBound = false;
+let signedIn = false;
+let refreshing = null;
+
+function stampNav() {
+  $$("a[href]").forEach((a) => {
+    const href = a.getAttribute("href");
+    if (!href || href.startsWith("#") || /^https?:/.test(href) || href.startsWith("mailto:")) return;
+    const u = new URL(href, location.href);
+    if (!/\.html$/.test(u.pathname)) return;
+    u.searchParams.set("v", ASSET_VERSION);
+    if (DEMO) u.searchParams.set("demo", "1");
+    a.setAttribute("href", u.pathname.split("/").pop() + u.search + u.hash);
+  });
 }
 
-// Phone-friendly wording for what Supabase / the browser report.
-function signInError(err) {
-  const m = String((err && err.message) || err || "");
-  if (/invalid login credentials/i.test(m)) return "Wrong email or password. Passwords are case-sensitive.";
-  if (/email not confirmed/i.test(m)) return "This login hasn't been confirmed yet. Confirm the user in Supabase → Authentication → Users.";
-  if (/rate limit|too many/i.test(m)) return "Too many tries. Wait a minute and try again.";
-  if (/fetch|network|load|import|module/i.test(m))
-    return "Couldn't reach the sign-in service. Check your connection (turn off any content blocker for this site) and try again.";
-  return m || "Sign-in failed. Please try again.";
+function bindShell() {
+  if (shellBound) return;
+  shellBound = true;
+  stampNav();
+  installHint("RR Portal");
+  $("#signout").onclick = async () => { await api.signOut(); location.reload(); };
+  // Installed as a phone app there's no browser reload, so this renews the session and reloads every table.
+  $("#refresh").onclick = () => refreshAll({ quiet: false, keepScroll: false });
+  window.addEventListener("hashchange", () => { if (signedIn && S) route(); });
+  watchResume(() => refreshAll({ quiet: true, keepScroll: true }));
+}
+
+function notAdmin(session) {
+  $("#topbar").hidden = true;
+  app.innerHTML = `<div class="empty" style="margin-top:40px">Signed in as ${esc(session.user?.email || "this account")}, but this
+    account isn't on the admin list. Add it to the <b>admins</b> table in Supabase.<br><br>
+    <button class="btn" id="so">Sign out</button></div>`;
+  $("#so").onclick = async () => { await api.signOut(); location.reload(); };
+}
+
+async function refreshAll({ quiet = false, keepScroll = false } = {}) {
+  if (refreshing) return refreshing;
+  const b = $("#refresh");
+  const job = (async () => {
+    if (b) { b.disabled = true; b.textContent = "Refreshing…"; }
+    try {
+      if (await reloadIfCodeIsStale()) return;
+      let session = null, sessionError = null;
+      try { session = await renewSession(); }
+      catch (err) { sessionError = err; }
+      let isAdmin = false, adminError = sessionError;
+      if (session && !sessionError) {
+        try { isAdmin = await api.isAdmin(); }
+        catch (err) { adminError = err; }
+      }
+      const gate = classifyAdminAccess({ session, isAdmin, error: adminError });
+      if (gate === "login") {
+        signedIn = false;
+        if (!$("#lf")) { $("#topbar").hidden = true; loginPage(); }
+        return;
+      }
+      if (gate === "not-admin") { signedIn = false; notAdmin(session); return; }
+      if (gate === "error") {
+        if (signedIn && S) throw adminError;
+        signedIn = false;
+        $("#topbar").hidden = true;
+        loginPage(signInMessage(adminError));
+        return;
+      }
+      signedIn = true;
+      $("#topbar").hidden = false;
+      bindShell();
+      await reload();
+      const y = keepScroll ? window.scrollY : 0;
+      route();
+      if (keepScroll) window.scrollTo(0, y);
+      syncHoldingCards();
+      if (!quiet) toast("Up to date.");
+    } catch (err) {
+      if (isAuthError(err)) {
+        signedIn = false;
+        if (!$("#lf")) { $("#topbar").hidden = true; loginPage(); }
+        return;
+      }
+      if (signedIn && S) toast("Couldn't refresh: " + err.message);
+      else { $("#topbar").hidden = true; loginPage(signInMessage(err)); }
+    } finally {
+      if (b) { b.disabled = false; b.textContent = "↻ Refresh"; }
+    }
+  })();
+  refreshing = job.finally(() => { refreshing = null; });
+  return refreshing;
+}
+
+async function start() {
+  if (DEMO) await import("./demo/demo-data.js?v=20261201a").catch(() => {});
+  await refreshAll({ quiet: true, keepScroll: false });
 }
 
 function loginPage(initialError = "") {
@@ -148,7 +204,7 @@ function loginPage(initialError = "") {
     const btn = $("#lsub");
     btn.disabled = true; btn.textContent = "Signing in…"; $("#lerr").textContent = "";
     try { await api.signIn($("#le").value.trim().toLowerCase(), $("#lp").value); location.reload(); }
-    catch (err) { $("#lerr").textContent = signInError(err); btn.disabled = false; btn.textContent = "Sign in"; }
+    catch (err) { $("#lerr").textContent = signInMessage(err); btn.disabled = false; btn.textContent = "Sign in"; }
   };
 }
 
@@ -688,6 +744,10 @@ function submission(id) {
   // Grading panel (replaces the PSA-only panel). A company change goes through saveServices so the service text and
   // the Sheet quote stay in step; stages never touch the work status.
   wireGrading(s, cards, {
+    lots: S.grading_lots,
+    events: S.grading_stage_events,
+    gradingTablesReady: S.gradingTablesReady !== false,
+    onLoaded(lots, events) { S.grading_lots = lots; S.grading_stage_events = events; },
     saveToSheet: saveGradingToSheet,
     setCompany: async (changes) => {
       const P = await currentPrices();
@@ -733,7 +793,7 @@ function submission(id) {
 
 // Opens the scan station (reusing its tab, so folder watching keeps running) set to this card.
 const scanUrl = (subId, cardNo, stage) =>
-  `scan.html${DEMO ? "?demo" : ""}#sub=${subId}${cardNo ? `&card=${cardNo}` : ""}${stage ? `&stage=${stage}` : ""}`;
+  pageHref("scan.html", `sub=${subId}${cardNo ? `&card=${cardNo}` : ""}${stage ? `&stage=${stage}` : ""}`);
 const nextStage = (cardId) => (cardScans(cardId).some((x) => x.stage === "before") ? "after" : "before");
 
 function scanPaths(cardId) {

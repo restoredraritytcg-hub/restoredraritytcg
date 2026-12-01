@@ -1,9 +1,9 @@
 // Card Check: a public, no-login page. Phone photos or scanner files → straightened card, centering,
 // corner/edge close-ups, centering grade caps and listing photos. Nothing leaves the device.
-import { esc, $, $$, toast, centeringGrades } from "./common.js";
-import * as P from "./scanproc.js";
-import * as U from "./scanupload.js";
-import { analyzePhoto } from "./photoproc.js";
+import { esc, $, $$, toast, centeringGrades } from "./common.js?v=20261201a";
+import * as P from "./scanproc.js?v=20261201a";
+import * as U from "./scanupload.js?v=20261201a";
+import { analyzePhoto } from "./photoproc.js?v=20261201a";
 
 const C = window.RRCentering;
 const cards = [];                 // { front: side|null, back: side|null }

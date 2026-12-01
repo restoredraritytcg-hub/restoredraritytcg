@@ -1,7 +1,7 @@
 // Shared by the scan station and the admin portal: turn a scan file into straightened card crops,
 // corner/edge close-ups and centering, and upload one side of one card to the portal.
-import { api } from "./common.js";
-import * as P from "./scanproc.js";
+import { api } from "./common.js?v=20261201a";
+import * as P from "./scanproc.js?v=20261201a";
 
 const pad3 = (n) => String(n).padStart(3, "0");
 

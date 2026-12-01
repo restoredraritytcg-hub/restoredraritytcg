@@ -3,8 +3,10 @@
 // folder so originals sync between computers). This page watches that folder, finds the
 // card(s) in each new scan, straightens them, cuts corner/edge close-ups, measures
 // centering and saves everything to the portal under the chosen submission and card.
-import { api, DEMO, esc, $, $$, pill, toast, STAGE_LABEL, centeringGrades } from "./common.js";
-import * as U from "./scanupload.js";
+import { api, DEMO, esc, $, $$, pill, toast, STAGE_LABEL, centeringGrades, classifyAdminAccess,
+  renewSession, watchResume, reloadIfCodeIsStale, signInMessage, pageHref, isAuthError,
+  ASSET_VERSION } from "./common.js?v=20261201a";
+import * as U from "./scanupload.js?v=20261201a";
 
 const app = $("#app");
 let S = null;
@@ -21,34 +23,117 @@ const pad3 = (n) => String(n).padStart(3, "0");
 if (DEMO) $("#demo").innerHTML = '<div class="demo-banner">Demo mode — sample data, nothing is saved to the cloud.</div>';
 
 // ------------------------------------------------------------------ start
-async function start() {
-  if (DEMO) await import("./demo/demo-data.js").catch(() => {});
-  const session = await api.session().catch(() => null);
-  if (!session) return login();
-  if (!(await api.isAdmin().catch(() => false))) {
-    app.innerHTML = `<div class="empty">This login isn't on the admin list.</div>`; return;
-  }
-  $("#topbar").hidden = false;
-  $("#signout").onclick = async () => { await api.signOut(); location.reload(); };
-  S = await api.loadAll();
-  skeleton();
-  const remembered = await idbGet("dir").catch(() => null);
-  if (remembered) offerResume(remembered);
-  // Admin "📷 Scan" links open scan.html#sub=<id>&card=<n>&stage=<stage> in the tab named "rr-scan";
-  // only the hash changes when this tab is already open, so folder watching keeps running.
-  window.name = "rr-scan";
-  window.addEventListener("hashchange", applyHash);
-  applyHash();
-  window.rrScan ={ useDirectory: (d) => startWatching(d), state: st, process: (f) => enqueue({ file: f, name: f.name }) };
+let stationReady = false;
+let refreshing = null;
+
+function stampNav() {
+  $$("a[href]").forEach((a) => {
+    const href = a.getAttribute("href");
+    if (!href || href.startsWith("#") || /^https?:/.test(href) || href.startsWith("mailto:")) return;
+    const u = new URL(href, location.href);
+    if (!/\.html$/.test(u.pathname)) return;
+    u.searchParams.set("v", ASSET_VERSION);
+    if (DEMO) u.searchParams.set("demo", "1");
+    a.setAttribute("href", u.pathname.split("/").pop() + u.search + u.hash);
+  });
 }
 
-function login() {
+function refreshSubmissionList() {
+  const list = $("#subs");
+  if (!list || !S) return;
+  const subs = [...S.submissions].sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const cust = (s) => S.customers.find((c) => c.id === s.customer_id) || {};
+  list.innerHTML = subs.map((s) => `<option value="${esc(s.code)} · ${esc(cust(s).name || "")}">`).join("");
+  if (st.subId && S.submissions.some((s) => s.id === st.subId)) renderSub();
+}
+
+async function refreshAll({ quiet = false } = {}) {
+  if (refreshing) return refreshing;
+  const b = $("#refresh");
+  const job = (async () => {
+    if (b) { b.disabled = true; b.textContent = "Refreshing…"; }
+    try {
+      if (await reloadIfCodeIsStale()) return;
+      let session = null, sessionError = null;
+      try { session = await renewSession(); }
+      catch (err) { sessionError = err; }
+      let isAdmin = false, adminError = sessionError;
+      if (session && !sessionError) {
+        try { isAdmin = await api.isAdmin(); }
+        catch (err) { adminError = err; }
+      }
+      const gate = classifyAdminAccess({ session, isAdmin, error: adminError });
+      if (gate === "login") {
+        stationReady = false;
+        $("#topbar").hidden = true;
+        if (!$("#lf")) login();
+        return;
+      }
+      if (gate === "not-admin") {
+        stationReady = false;
+        $("#topbar").hidden = true;
+        app.innerHTML = `<div class="empty">Signed in as ${esc(session.user?.email || "this account")}, but this account isn't on the admin list.</div>`;
+        return;
+      }
+      if (gate === "error") {
+        if (stationReady) throw adminError;
+        $("#topbar").hidden = true;
+        login(signInMessage(adminError));
+        return;
+      }
+      $("#topbar").hidden = false;
+      S = await api.loadAll();
+      if (!stationReady) {
+        stationReady = true;
+        stampNav();
+        $("#signout").onclick = async () => { await api.signOut(); location.reload(); };
+        $("#refresh").onclick = () => refreshAll({ quiet: false });
+        watchResume(() => refreshAll({ quiet: true }));
+        skeleton();
+        const remembered = await idbGet("dir").catch(() => null);
+        if (remembered) offerResume(remembered);
+        // Admin "📷 Scan" links open scan.html#sub=<id>&card=<n>&stage=<stage> in the tab named "rr-scan";
+        // only the hash changes when this tab is already open, so folder watching keeps running.
+        window.name = "rr-scan";
+        window.addEventListener("hashchange", applyHash);
+        applyHash();
+        window.rrScan = { useDirectory: (d) => startWatching(d), state: st, process: (f) => enqueue({ file: f, name: f.name }) };
+      } else {
+        refreshSubmissionList();
+        if (!quiet) toast("Up to date.");
+      }
+    } catch (err) {
+      if (isAuthError(err)) {
+        stationReady = false;
+        $("#topbar").hidden = true;
+        if (!$("#lf")) login();
+        return;
+      }
+      if (stationReady) toast("Couldn't refresh: " + err.message);
+      else { $("#topbar").hidden = true; login(signInMessage(err)); }
+    } finally {
+      const btn = $("#refresh");
+      if (btn) { btn.disabled = false; btn.textContent = "↻ Refresh"; }
+    }
+  })();
+  refreshing = job.finally(() => { refreshing = null; });
+  return refreshing;
+}
+
+async function start() {
+  if (DEMO) await import("./demo/demo-data.js?v=20261201a").catch(() => {});
+  await refreshAll({ quiet: true });
+}
+
+function login(message = "") {
   app.innerHTML = `<div class="panel" style="max-width:380px;margin:60px auto"><h1>Sign in</h1>
-    <form id="lf"><label class="f">Email</label><input type="email" id="le" required>
-    <label class="f">Password</label><input type="password" id="lp" required>
-    <div style="margin-top:14px"><button class="btn gold">Sign in</button></div><p class="muted small" id="lerr"></p></form></div>`;
+    <form id="lf"><label class="f">Email</label><input type="email" id="le" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+    <label class="f">Password</label><input type="password" id="lp" autocomplete="current-password" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+    <div style="margin-top:14px"><button class="btn gold">Sign in</button></div><p class="login-err" id="lerr" role="alert"></p></form></div>`;
+  $("#lerr").textContent = message;
   $("#lf").onsubmit = async (e) => { e.preventDefault();
-    try { await api.signIn($("#le").value.trim(), $("#lp").value); location.reload(); } catch (err) { $("#lerr").textContent = err.message; } };
+    try { await api.signIn($("#le").value.trim(), $("#lp").value); location.reload(); }
+    catch (err) { $("#lerr").textContent = signInMessage(err); } };
 }
 
 // --------------------------------------------------------------- layout
@@ -153,14 +238,18 @@ function setStage(stage) {
 
 // Pick up submission / card / stage from the link (admin's "📷 Scan" buttons).
 async function applyHash() {
+  if (!stationReady || !S) return;
   const h = new URLSearchParams(location.hash.slice(1)), id = h.get("sub");
   if (!id) return;
   const cardNo = parseInt(h.get("card"), 10) || null, stage = h.get("stage");
   if (!S.submissions.some((x) => x.id === id) || (cardNo && !S.cards.some((k) => k.submission_id === id && k.card_number === cardNo))) {
-    S = await api.loadAll();          // added in admin after this tab loaded
-    const cust = (s) => S.customers.find((c) => c.id === s.customer_id) || {};
-    $("#subs").innerHTML = [...S.submissions].sort((a, b) => b.created_at.localeCompare(a.created_at))
-      .map((s) => `<option value="${esc(s.code)} · ${esc(cust(s).name || "")}">`).join("");
+    try {
+      S = await api.loadAll();          // added in admin after this tab loaded
+    } catch (err) {
+      if (isAuthError(err)) { stationReady = false; $("#topbar").hidden = true; login(); return; }
+      return toast("Couldn't refresh: " + err.message);
+    }
+    refreshSubmissionList();
   }
   if (!S.submissions.some((x) => x.id === id)) return toast("That submission wasn't found.");
   if (st.cap.front && !confirm("Discard the scan that hasn't been saved yet?")) return;
@@ -362,7 +451,7 @@ async function save() {
           original: { file: savedAs[side], folder: st.dir?.name || "" }, webLong: cfg.webLong });
         S.scans = S.scans.filter((x) => !(x.card_id === card.id && x.stage === stage && x.side === side)).concat([row]);
       }
-      done.push(`<a href="admin.html${DEMO ? "?demo" : ""}#/card/${card.id}" target="_blank">#${num}</a>`);
+      done.push(`<a href="${pageHref("admin.html", `/card/${card.id}`)}" target="_blank">#${num}</a>`);
     }
     // A new card, or a card leaving "submitted", can complete the order or put it back.
     try {

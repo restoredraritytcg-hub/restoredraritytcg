@@ -5,8 +5,8 @@
 // Reviews still live in the Google Sheet's Reviews tab and quotes are worked out by the
 // Apps Script (Code.gs), so those two go through the Apps Script web app with the
 // signed-in admin's token, exactly like "Send status email".
-import { api, DEMO, esc, $, $$, toast, fmtDate, mediaUrl, prepareImage, uid } from "./common.js";
-import { CLEANING_26_50_PRICE } from "../pricing-defaults.js";
+import { api, DEMO, esc, $, $$, toast, fmtDate, mediaUrl, prepareImage, uid } from "./common.js?v=20261201a";
+import { CLEANING_26_50_PRICE } from "../pricing-defaults.js?v=20261201a";
 
 const GAS = window.RR_CONFIG?.emailEndpoint || "";
 const IG_DEFAULT = (window.RR_CONFIG?.instagram || "").replace(/^.*instagram\.com\//, "").replace(/\/.*$/, "") || "restored.raritytcg";

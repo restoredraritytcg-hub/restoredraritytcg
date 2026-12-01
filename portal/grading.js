@@ -14,7 +14,7 @@
 // Emails + the Sheet copy go through the Apps Script ({type:"portalGrading"}). The second-50% reminder is sent by the
 // Apps Script's daily runGradingReminders (14 days after "Shipped to grader", skipped once Second 50% is ticked).
 // Nothing here charges anyone.
-import { api, DEMO, esc, $, $$, toast, fmtDate } from "./common.js";
+import { api, DEMO, esc, $, $$, toast, fmtDate, isAuthError, isPermissionError, isMissingTableError } from "./common.js?v=20261201a";
 
 export const GRADERS = ["PSA", "CGC", "BGS", "TAG"];
 export const isGrader = (g) => GRADERS.includes(g);
@@ -144,10 +144,11 @@ export const gradingPanel = (cards) => cards.some((k) => k.grading)
  * @param opts.saveToSheet(body)    posts {type:"portalGrading"} to the Apps Script.
  * @param opts.done()               re-render the page after a save.
  */
-export function wireGrading(s, cards, { setCompany, saveToSheet, done }) {
+export function wireGrading(s, cards, opts = {}) {
+  const { setCompany, saveToSheet, done } = opts;
   const box = $("#grdbody");
   if (!box) return;
-  if (cards.length && !("grader_stage" in cards[0]) && !DEMO) {
+  if ((opts.gradingTablesReady === false || (cards.length && !("grader_stage" in cards[0]))) && !DEMO) {
     box.innerHTML = `⚠ The database needs a one-time update first: in Supabase → SQL Editor, run <b>supabase/RUN-NEXT-in-Supabase.sql</b>
       (it includes 2026-11-25_grading_stages.sql), then refresh.`;
     return;
@@ -158,7 +159,23 @@ export function wireGrading(s, cards, { setCompany, saveToSheet, done }) {
   const eventsOf = (k) => events.filter((e) => e.card_id === k.id).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)));
 
   const load = async () => {
-    const [L, E] = await Promise.all([api.select("grading_lots").catch(() => []), api.select("grading_stage_events").catch(() => [])]);
+    let L, E;
+    const useCache = !load.refetch && Array.isArray(opts.lots) && Array.isArray(opts.events);
+    if (useCache) {
+      L = opts.lots;
+      E = opts.events;
+    } else {
+      try {
+        [L, E] = await Promise.all([api.select("grading_lots"), api.select("grading_stage_events")]);
+      } catch (err) {
+        if (!isMissingTableError(err)) throw err;
+        console.warn("Grading tables are not installed yet:", err.message);
+        L = [];
+        E = [];
+      }
+      if (typeof opts.onLoaded === "function") opts.onLoaded(L, E);
+    }
+    load.refetch = true;
     lots = (L || []).filter((l) => l.submission_id === s.id);
     const ids = new Set(cards.map((k) => k.id));
     events = (E || []).filter((e) => ids.has(e.card_id));
@@ -411,7 +428,18 @@ export function wireGrading(s, cards, { setCompany, saveToSheet, done }) {
     api.update = async (t, id, patch) => t === "grading_lots" ? Object.assign((window._rrDemoLots || []).find((x) => x.id === id), patch) : origUpdate(t, id, patch);
   }
 
-  load().then(draw).catch((e) => { box.textContent = "Couldn't load grading details: " + e.message; });
+  load().then(draw).catch((e) => {
+    console.error(e);
+    if (isAuthError(e)) {
+      box.textContent = "Your sign-in expired. Use Refresh to sign in again.";
+      return;
+    }
+    if (isPermissionError(e)) {
+      box.textContent = "Couldn't load grading details: " + e.message;
+      return;
+    }
+    box.textContent = "Couldn't load grading details: " + e.message;
+  });
 }
 
 // ------------------------------------------------------------ customer link
