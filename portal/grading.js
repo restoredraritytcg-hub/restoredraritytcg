@@ -14,7 +14,7 @@
 // Emails + the Sheet copy go through the Apps Script ({type:"portalGrading"}). The second-50% reminder is sent by the
 // Apps Script's daily runGradingReminders (14 days after "Shipped to grader", skipped once Second 50% is ticked).
 // Nothing here charges anyone.
-import { api, DEMO, esc, $, $$, toast, fmtDate, isAuthError, isPermissionError, isMissingTableError } from "./common.js?v=20261201a";
+import { api, DEMO, esc, $, $$, toast, fmtDate, isAuthError, isPermissionError, isMissingTableError } from "./common.js?v=20261201b";
 
 export const GRADERS = ["PSA", "CGC", "BGS", "TAG"];
 export const isGrader = (g) => GRADERS.includes(g);

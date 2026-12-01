@@ -3,10 +3,10 @@
 // folder so originals sync between computers). This page watches that folder, finds the
 // card(s) in each new scan, straightens them, cuts corner/edge close-ups, measures
 // centering and saves everything to the portal under the chosen submission and card.
-import { api, DEMO, esc, $, $$, pill, toast, STAGE_LABEL, centeringGrades, classifyAdminAccess,
+import { api, DEMO, esc, $, $$, pill, toast, STAGE_LABEL,   centeringGrades, classifyAdminAccess,
   renewSession, watchResume, reloadIfCodeIsStale, signInMessage, pageHref, isAuthError,
-  ASSET_VERSION } from "./common.js?v=20261201a";
-import * as U from "./scanupload.js?v=20261201a";
+  ASSET_VERSION, sortIntakesNewestFirst } from "./common.js?v=20261201b";
+import * as U from "./scanupload.js?v=20261201b";
 
 const app = $("#app");
 let S = null;
@@ -41,7 +41,7 @@ function stampNav() {
 function refreshSubmissionList() {
   const list = $("#subs");
   if (!list || !S) return;
-  const subs = [...S.submissions].sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const subs = sortIntakesNewestFirst(S.submissions);
   const cust = (s) => S.customers.find((c) => c.id === s.customer_id) || {};
   list.innerHTML = subs.map((s) => `<option value="${esc(s.code)} · ${esc(cust(s).name || "")}">`).join("");
   if (st.subId && S.submissions.some((s) => s.id === st.subId)) renderSub();
@@ -121,7 +121,7 @@ async function refreshAll({ quiet = false } = {}) {
 }
 
 async function start() {
-  if (DEMO) await import("./demo/demo-data.js?v=20261201a").catch(() => {});
+  if (DEMO) await import("./demo/demo-data.js?v=20261201b").catch(() => {});
   await refreshAll({ quiet: true });
 }
 
@@ -138,7 +138,7 @@ function login(message = "") {
 
 // --------------------------------------------------------------- layout
 function skeleton() {
-  const subs = [...S.submissions].sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const subs = sortIntakesNewestFirst(S.submissions);
   const cust = (s) => S.customers.find((c) => c.id === s.customer_id) || {};
   const fsOK = "showDirectoryPicker" in window;
   app.innerHTML = `<div class="station">
