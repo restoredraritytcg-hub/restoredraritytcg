@@ -1,7 +1,7 @@
 // Phone photos: a card shot at an angle is a slanted four-sided shape, not a rectangle. Fit a line to each
 // edge, intersect them for the four corners and flatten the card, then measure it like a scan.
 // Returns the same shape as scanupload.analyze's cards: { canvas, ok, dpi, centering, boxes, regions, warn }.
-import * as P from "./scanproc.js";
+import * as P from "./scanproc.js?v=20261201a";
 
 const MAX_SRC = 4096;      // iPhone canvases top out around 16.7 M pixels
 const DETECT_SIDE = 1000;

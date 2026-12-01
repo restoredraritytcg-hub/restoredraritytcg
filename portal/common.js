@@ -3,6 +3,11 @@ const CFG = window.RR_CONFIG || {};
 export const DEMO = new URLSearchParams(location.search).has("demo") ||
   !CFG.supabaseUrl || CFG.supabaseUrl.includes("YOUR-PROJECT");
 
+// Cache-bust for local JS/CSS. Bump this together with every `?v=` and
+// `<meta name="rr-asset">` (search for the old string). The public footer's
+// "build vMM-DDx" is a separate stamp for customer-facing copy.
+export const ASSET_VERSION = "20261201a";
+
 // ------------------------------------------------------------ helpers
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -283,7 +288,173 @@ async function sb() {
   return _sb;
 }
 const bucket = () => CFG.bucket || "portal";
-const must = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
+
+function apiError(error) {
+  const e = new Error(error?.message || String(error || "Request failed"));
+  if (error && typeof error === "object") {
+    if (error.code) e.code = error.code;
+    if (error.status) e.status = error.status;
+    else if (error.statusCode) e.status = error.statusCode;
+    if (error.name) e.name = error.name;
+  }
+  return e;
+}
+const must = ({ data, error }) => { if (error) throw apiError(error); return data; };
+
+// A dead or missing sign-in. Never treat this as "isn't on the admin list".
+export function isAuthError(err) {
+  if (!err) return false;
+  const status = Number(err.status || err.statusCode || 0);
+  const code = String(err.code || "");
+  const name = String(err.name || "");
+  const m = String(err.message || err || "");
+  if (status === 401 || code === "PGRST301" || code === "PGRST303") return true;
+  if (/AuthSessionMissing/i.test(name) || /AuthSessionMissing/i.test(m)) return true;
+  return /jwt|invalid claim|not authenticated|auth session missing|refresh token|invalid token|invalid refresh|session expired/i.test(m);
+}
+
+// Postgres / PostgREST "table not created yet". Permission and auth failures are not this.
+export function isPermissionError(err) {
+  if (!err) return false;
+  const code = String(err.code || "");
+  const m = String(err.message || "");
+  if (code === "42501") return true;
+  return /permission denied|row-level security/i.test(m);
+}
+export function isMissingTableError(err) {
+  if (!err || isAuthError(err) || isPermissionError(err)) return false;
+  const code = String(err.code || "");
+  const m = String(err.message || err || "");
+  if (code === "42P01" || code === "PGRST205") return true;
+  return /could not find the table|relation ["']?.+["']? does not exist/i.test(m);
+}
+
+// Supabase access tokens carry expires_at in seconds. A session with no token,
+// or one that is already expired (15s of leeway), is not usable.
+export function sessionUsable(session, nowMs = Date.now()) {
+  if (!session || !session.access_token) return false;
+  if (session.expires_at == null || session.expires_at === "") return true;
+  const expMs = Number(session.expires_at) * 1000;
+  if (!Number.isFinite(expMs)) return false;
+  return expMs > nowMs + 15000;
+}
+
+// "login" = show the sign-in form (missing, expired, or auth error).
+// "not-admin" = a live session whose is_admin() answer was false.
+// "error" = something else failed (network, permission). Don't call that "not an admin".
+export function classifyAdminAccess({ session, isAdmin, error, nowMs } = {}) {
+  if (error && isAuthError(error)) return "login";
+  if (!sessionUsable(session, nowMs)) return error ? "error" : "login";
+  if (error) return "error";
+  if (isAdmin === true) return "ok";
+  if (isAdmin === false) return "not-admin";
+  return "error";
+}
+
+export function signInMessage(err) {
+  const m = String((err && err.message) || err || "");
+  if (/invalid login credentials/i.test(m)) return "Wrong email or password. Passwords are case-sensitive.";
+  if (/email not confirmed/i.test(m)) return "This login hasn't been confirmed yet. Confirm the user in Supabase → Authentication → Users.";
+  if (/rate limit|too many/i.test(m)) return "Too many tries. Wait a minute and try again.";
+  if (/fetch|network|load|import|module/i.test(m))
+    return "Couldn't reach the sign-in service. Check your connection (turn off any content blocker for this site) and try again.";
+  return m || "Sign-in failed. Please try again.";
+}
+
+export function pageHref(file, hash = "") {
+  const q = new URLSearchParams();
+  q.set("v", ASSET_VERSION);
+  if (DEMO) q.set("demo", "1");
+  const h = hash ? (String(hash).startsWith("#") ? hash : `#${hash}`) : "";
+  return `${file}?${q}${h}`;
+}
+
+// One follow-up when events arrive while a refresh is already running.
+// schedule() debounces so visibility + pageshow + focus become a single refresh.
+export function createResumeScheduler(run, {
+  debounceMs = 500,
+  setTimer = (fn, ms) => setTimeout(fn, ms),
+  clearTimer = (id) => clearTimeout(id),
+} = {}) {
+  let timer = null;
+  let inflight = false;
+  let pending = false;
+  const kick = () => {
+    timer = null;
+    if (inflight) { pending = true; return; }
+    inflight = true;
+    pending = false;
+    Promise.resolve()
+      .then(() => run())
+      .catch((err) => { console.warn("resume refresh:", err); })
+      .finally(() => {
+        inflight = false;
+        if (pending) { pending = false; kick(); }
+      });
+  };
+  return {
+    schedule() {
+      if (timer != null) clearTimer(timer);
+      timer = setTimer(kick, debounceMs);
+    },
+  };
+}
+
+export function watchResume(run, opts = {}) {
+  const sched = createResumeScheduler(run, opts);
+  const onVis = () => { if (document.visibilityState === "visible") sched.schedule(); };
+  const onPage = (event) => {
+    if (event?.persisted || document.visibilityState === "visible") sched.schedule();
+  };
+  const onFocus = () => sched.schedule();
+  document.addEventListener("visibilitychange", onVis);
+  window.addEventListener("pageshow", onPage);
+  window.addEventListener("focus", onFocus);
+  return () => {
+    document.removeEventListener("visibilitychange", onVis);
+    window.removeEventListener("pageshow", onPage);
+    window.removeEventListener("focus", onFocus);
+  };
+}
+
+// The installed home-screen app can keep an old copy of this page. When the
+// server HTML names a newer rr-asset version, go there once so the new JS/CSS
+// URLs load. A loop guard covers the case where the document itself is still cached.
+export async function reloadIfCodeIsStale({
+  demo = DEMO,
+  version = ASSET_VERSION,
+  fetchHtml,
+  replace,
+  storage,
+  href,
+} = {}) {
+  if (demo) return false;
+  const read = storage || {
+    get: () => { try { return sessionStorage.getItem("rr-asset-reload"); } catch { return null; } },
+    set: (v) => { try { sessionStorage.setItem("rr-asset-reload", v); } catch { /* private mode */ } },
+  };
+  let html = "";
+  try {
+    html = fetchHtml ? await fetchHtml() : await defaultAssetHtml();
+  } catch {
+    return false;
+  }
+  if (html == null || html === false) return false;
+  const m = String(html).match(/name="rr-asset"\s+content="([^"]+)"/);
+  if (!m || m[1] === version) return false;
+  if (read.get() === m[1]) return false;
+  read.set(m[1]);
+  const next = new URL(href || location.href);
+  next.searchParams.set("v", m[1]);
+  (replace || ((url) => location.replace(url)))(next.href);
+  return true;
+}
+async function defaultAssetHtml() {
+  if (location.protocol === "file:") return null;
+  const res = await fetch(location.pathname, { cache: "no-store", headers: { Accept: "text/html" } });
+  if (!res.ok) return null;
+  return res.text();
+}
 
 async function fetchAll(client, table) {
   const out = [];
@@ -292,6 +463,24 @@ async function fetchAll(client, table) {
     out.push(...rows);
     if (rows.length < 1000) return out;
   }
+}
+
+// grading_lots / grading_stage_events shipped after the rest of the portal.
+// A missing table is a warning and an empty list. Auth and permission errors propagate.
+export async function readGradingTables(fetchTable) {
+  const names = ["grading_lots", "grading_stage_events"];
+  const out = { gradingTablesReady: true, grading_lots: [], grading_stage_events: [] };
+  await Promise.all(names.map(async (t) => {
+    try {
+      out[t] = await fetchTable(t);
+    } catch (err) {
+      if (!isMissingTableError(err)) throw err;
+      console.warn(`Grading table ${t} is not in the database yet. Run supabase/RUN-NEXT-in-Supabase.sql when grading lots should load.`);
+      out[t] = [];
+      out.gradingTablesReady = false;
+    }
+  }));
+  return out;
 }
 
 export const realApi = {
@@ -311,6 +500,13 @@ export const realApi = {
   },
   // admin
   async session() { return (await (await sb()).auth.getSession()).data.session; },
+  // New access token. getSession() only reads the stored session, which may already be expired.
+  async refreshSession() {
+    const c = await sb();
+    const { data, error } = await c.auth.refreshSession();
+    if (error) throw apiError(error);
+    return data?.session || null;
+  },
   async signIn(email, password) { must(await (await sb()).auth.signInWithPassword({ email, password })); },
   async signOut() { await (await sb()).auth.signOut(); },
   async isAdmin() { return must(await (await sb()).rpc("is_admin")); },
@@ -318,7 +514,8 @@ export const realApi = {
     const c = await sb();
     const [customers, submissions, cards, scans, photos] = await Promise.all(
       ["customers", "submissions", "cards", "scans", "photos"].map((t) => fetchAll(c, t)));
-    return { customers, submissions, cards, scans, photos };
+    const grading = await readGradingTables((t) => fetchAll(c, t));
+    return { customers, submissions, cards, scans, photos, ...grading };
   },
   async insert(table, row) { return must(await (await sb()).from(table).insert(row).select().single()); },
   async update(table, id, patch) { return must(await (await sb()).from(table).update(patch).eq("id", id).select().single()); },
@@ -424,10 +621,20 @@ export const demoApi = {
       path: URL.createObjectURL(file), source: "customer", caption: caption || "", created_at: new Date().toISOString() });
   },
   async customerDeletePhoto(token, id) { const d = demoStore(); d.photos = d.photos.filter((p) => p.id !== id); return true; },
-  async session() { return { user: { email: "demo@restoredrarity" } }; },
+  async session() {
+    return { user: { email: "demo@restoredrarity" }, access_token: "demo",
+      expires_at: Math.floor(Date.now() / 1000) + 3600 };
+  },
+  async refreshSession() { return this.session(); },
   async signIn() {}, async signOut() {}, async isAdmin() { return true; },
   async loadAll() { // copies, so the admin page's own bookkeeping doesn't double-add rows
-    const d = demoStore(); return Object.fromEntries(Object.entries(d).map(([k, v]) => [k, [...v]])); },
+    const d = demoStore();
+    const out = Object.fromEntries(Object.entries(d).map(([k, v]) => [k, Array.isArray(v) ? [...v] : v]));
+    if (!Array.isArray(out.grading_lots)) out.grading_lots = [];
+    if (!Array.isArray(out.grading_stage_events)) out.grading_stage_events = [];
+    out.gradingTablesReady = true;
+    return out;
+  },
   async insert(table, row) {
     const d = demoStore(), r = { id: uid(), created_at: new Date().toISOString(), ...row };
     if (table === "customers") Object.assign(r, { share_token: uid().replace(/-/g, ""), storage_key: uid().slice(0, 12) });
@@ -488,6 +695,19 @@ export const demoApi = {
 };
 
 export const api = DEMO ? demoApi : realApi;
+
+// Renew the stored session before a data reload. Demo never hits the network.
+// A missing or rejected session returns null (show the sign-in form). Other failures throw.
+export async function renewSession() {
+  if (DEMO) return api.session();
+  try {
+    const session = await api.refreshSession();
+    return sessionUsable(session) ? session : null;
+  } catch (err) {
+    if (isAuthError(err)) return null;
+    throw err;
+  }
+}
 
 export function customerLink(token) {
   const base = location.origin + location.pathname.replace(/[^/]*$/, "");

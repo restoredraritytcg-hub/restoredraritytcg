@@ -87,6 +87,11 @@ arrow keys (Alt = outer marker), save, or reset to auto.
 - Admin portal installs from Safari → Share → Add to Home Screen as "RR Portal": `portal/manifest.webmanifest`
   (scope `portal/`, start `admin.html`), icons in `portal/icons/` (cropped from the site's Mewtwo logo), Apple
   meta tags in `admin.html` / `scan.html`. No service worker on purpose (uploads must never be served stale).
+  Local JS/CSS (and the portal manifest link) carry `?v=YYYYMMDDx`, the same string as `ASSET_VERSION` in
+  `portal/common.js` and `<meta name="rr-asset">`. Search for the old string and bump them together. The public
+  footer's `build vMM-DDx` is a separate stamp for customer-facing copy. Opening or returning to the installed
+  app renews the Supabase session with `refreshSession()` and reloads data (including grading lots). A newer
+  `rr-asset` on the server reloads the page once. An expired session shows the sign-in form.
 - Customer page `view.html` has Apple tags + icon ("My Cards") but **no manifest**, so iOS keeps the full private
   link; `view.js` also remembers the last valid token in localStorage (`rr-view-token`) and uses it when the hash
   has none.
@@ -622,6 +627,23 @@ arrow keys (Alt = outer marker), save, or reset to auto.
     **Owner steps (after OK):** run `supabase/RUN-NEXT-in-Supabase.sql` → paste `apps-script/Code.gs` + `PortalEmails.gs`, deploy a
     new version → run `setupGradingReminders` once (daily 9 AM Central trigger + "Grading Lots" tab) → merge. Optional: Script
     property `SUPABASE_SERVICE_ROLE` lets the reminder re-check the portal right before sending.
+
+32. **Built Dec 1, 2026 (draft PR, not merged): iPhone Home Screen app loads current code and data (RR-020).**
+    The installed portal (`apple-mobile-web-app-capable`) was keeping old JS and, on resume, could treat an
+    expired sign-in as "isn't on the admin list" or show an empty grading panel. No service worker (still on
+    purpose). Local JS/CSS/manifest links on the portal pages and the public pages (`/site.css`, `/js/live-prices.js`,
+    `/js/site-chrome.js`, `/js/centering.js`, portal scripts, `pricing-defaults.js`) use `?v=20261201a`. The same
+    string is `portal/common.js` `ASSET_VERSION` and `<meta name="rr-asset">`. The public footer stays **build v11-25a**
+    because this did not change customer-facing copy; that `build vMM-DDx` stamp and the `?v=YYYYMMDDx` asset string
+    are bumped separately. Admin, customer link, and scan station listen for `visibilitychange` (when visible),
+    `pageshow` (including bfcache), and `focus`, debounced into one refresh that calls `refreshSession()` before
+    `loadAll()`. Refresh stays on the admin header and is on the customer link and scan station, sized for a phone
+    width. `loadAll()` also reads `grading_lots` and `grading_stage_events` (a missing table warns; an auth or
+    permission error is not turned into an empty list). `?demo` does not prompt for a sign-in. No Supabase SQL and
+    no Apps Script paste. **Owner step:** review and merge the draft PR when this should go live. The first open
+    after merge still depends on iOS fetching the HTML once; after this version is running, a later `rr-asset`
+    change reloads the installed app without deleting the Home Screen icon. The standalone Scan Station at
+    `/scanner/` was left as-is (its own app).
 
 **Keep this file current:** the owner wants this Status section updated whenever a step is finished or a
 next step is decided — do it as part of the work, without being asked.

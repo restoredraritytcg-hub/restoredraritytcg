@@ -1,8 +1,9 @@
 // Customer view: everything under one profile, opened by a private link.
 import { api, DEMO, esc, $, $$, pill, progressSteps, renderReport, wireReport, thumbOf, mediaUrl,
-  fmtDate, installLightbox, installHint, toast, pickedUpBox, pickedUpNote } from "./common.js";
-import { psaCustomerHtml } from "./psa.js";
-import { gradingCustomerHtml, stageLabel, normalLabel } from "./grading.js";
+  fmtDate, installLightbox, installHint, toast, pickedUpBox, pickedUpNote, watchResume,
+  reloadIfCodeIsStale, isAuthError } from "./common.js?v=20261201a";
+import { psaCustomerHtml } from "./psa.js?v=20261201a";
+import { gradingCustomerHtml, stageLabel, normalLabel } from "./grading.js?v=20261201a";
 
 const CFG = window.RR_CONFIG || {};
 const app = $("#app");
@@ -19,21 +20,81 @@ if (DEMO && window.RR_CONFIG) {
 $("#contact").href = `mailto:${CFG.contactEmail || ""}`;
 installLightbox();
 
-async function load() {
-  if (DEMO) await import("./demo/demo-data.js").catch(() => {});
-  if (!token()) return fail("This link is missing its code. Please use the full link we sent you.");
+let refreshing = null;
+let resumeBound = false;
+
+function bindResume() {
+  if (resumeBound) return;
+  resumeBound = true;
+  const b = $("#refresh");
+  if (b) b.onclick = () => refreshView({ quiet: false, keepScroll: false });
+  watchResume(() => refreshView({ quiet: true, keepScroll: true }));
+}
+
+async function renewCustomerSession() {
+  if (DEMO) return;
+  try { await api.refreshSession(); }
+  catch (err) {
+    // A customer link has no login. A missing session is normal; a network blip
+    // should not block the token load. An expired admin session in this browser
+    // is the same: keep loading the private link.
+    if (!isAuthError(err)) console.warn("session refresh:", err);
+  }
+}
+
+async function fetchData() {
+  if (DEMO) await import("./demo/demo-data.js?v=20261201a").catch(() => {});
+  if (!token()) {
+    fail("This link is missing its code. Please use the full link we sent you.");
+    return false;
+  }
+  await renewCustomerSession();
+  let next;
   try {
-    data = await api.portalGet(token());
+    next = await api.portalGet(token());
   } catch (e) {
-    return fail("We couldn't load your cards right now. Please try again in a minute.");
+    if (data) { toast("Couldn't refresh: " + (e.message || "please try again.")); return false; }
+    fail("We couldn't load your cards right now. Please try again in a minute.");
+    return false;
   }
-  if (!data) {
+  if (!next) {
     try { if (savedToken() === token()) localStorage.removeItem(TOKEN_KEY); } catch {}
-    return fail("This link isn't valid anymore. Please contact us for a new one.");
+    if (data) { toast("This link isn't valid anymore. Please contact us for a new one."); return false; }
+    fail("This link isn't valid anymore. Please contact us for a new one.");
+    return false;
   }
+  data = next;
   if (!DEMO) { try { localStorage.setItem(TOKEN_KEY, token()); } catch {} }
   installHint("My Cards");
-  route();
+  return true;
+}
+
+async function refreshView({ quiet = false, keepScroll = false } = {}) {
+  if (refreshing) return refreshing;
+  const b = $("#refresh");
+  const job = (async () => {
+    if (b) { b.disabled = true; b.textContent = "Refreshing…"; }
+    try {
+      if (await reloadIfCodeIsStale()) return;
+      const ok = await fetchData();
+      if (!ok || !data) return;
+      const y = keepScroll ? window.scrollY : 0;
+      route();
+      if (keepScroll) window.scrollTo(0, y);
+      if (!quiet) toast("Up to date.");
+    } catch (e) {
+      toast("Couldn't refresh: " + (e.message || "please try again."));
+    } finally {
+      if (b) { b.disabled = false; b.textContent = "↻ Refresh"; }
+    }
+  })();
+  refreshing = job.finally(() => { refreshing = null; });
+  return refreshing;
+}
+
+async function load() {
+  bindResume();
+  await refreshView({ quiet: true, keepScroll: false });
 }
 
 function fail(msg) {
