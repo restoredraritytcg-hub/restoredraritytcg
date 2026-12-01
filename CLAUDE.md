@@ -106,9 +106,12 @@ arrow keys (Alt = outer marker), save, or reset to auto.
   to every card of that service. Saved lists without `evalBulk` use the built-in evaluation tiers.
   Service types: `clean`, `repair`, `addon` (slab cracking on its own) and `grading` (grading submission on its own; rules
   `gradingNext` / `gradingAddon`). All three places add the built-in grading service back if a saved list predates it.
+  Grading submission on its own is $20 for the first card and $10 for each additional card (`gradingNext`). Added to
+  another service it is $10 per card (`gradingAddon`). Grade-Ready Evaluation is not part of that fee. The grading
+  company's own fees stay separate. A saved `site_content.prices` list still wins until Website → Prices is saved again.
 - Service text wording is shared by the website form, the portal's New submission (`withGrading` in admin.js) and Code.gs's
-  `computeQuote_` parser: `Base Repair ($35) + Slab Cracking ($10) + Grading Submission ($5) — grading: PSA`,
-  `Grading Submission (PSA, CGC, BGS, TAG) only ($15) — grading company not chosen yet`.
+  `computeQuote_` parser: `Base Repair ($35) + Slab Cracking ($10) + Grading Submission ($10) — grading: PSA`,
+  `Grading Submission (PSA, CGC, BGS, TAG) only ($20) — grading company not chosen yet`.
 
 - PSA: the step list (`cleared, shipped, arrived, grading, assembly, graded, returning, back`) lives in `index.html` `PSA_STEPS`,
   `portal/psa.js` `PSA_STEPS` and `apps-script/Code.gs` `PSA_STEPS_`; built-in PSA levels + `psaPay` ({atShip 50, laterDays 14, dueHours 72}) in `index.html`
@@ -622,6 +625,18 @@ arrow keys (Alt = outer marker), save, or reset to auto.
     **Owner steps (after OK):** run `supabase/RUN-NEXT-in-Supabase.sql` → paste `apps-script/Code.gs` + `PortalEmails.gs`, deploy a
     new version → run `setupGradingReminders` once (daily 9 AM Central trigger + "Grading Lots" tab) → merge. Optional: Script
     property `SUPABASE_SERVICE_ROLE` lets the reminder re-check the portal right before sending.
+
+32. **Built Nov 30, 2026 (draft PR, not merged): grading submission fee is $20 for the first card and $10 for each
+    additional card.** The grading company's own fees stay separate, and Grade-Ready Evaluation stays its own service.
+    The same four payment steps remain. Added to another service, grading is $10 per card (`gradingAddon`). The fee
+    includes a packed, insured, tracked shipment to the grader. Return insurance is optional and at the customer's
+    cost. The day-25 pickup reminder no longer says the return trip is packaged with insurance. What's included:
+    intake prep and inspection; submission paperwork to PSA, CGC, BGS, or TAG; that shipment to the grader; status
+    on the customer's private link and on homepage Track; coordinated return shipping. The grading company alone
+    assigns the grade. Defaults live in `index.html`, `js/live-prices.js`, `portal/site.js`, and `apps-script/Code.gs`.
+    A price list already saved in `site_content` still wins until Website → Prices is updated and saved. Quotes
+    follow the new `Code.gs` after it is pasted and deployed. Build **v11-30a**. No Supabase SQL for this price change.
+    Terms section 6 was not edited.
 
 **Keep this file current:** the owner wants this Status section updated whenever a step is finished or a
 next step is decided — do it as part of the work, without being asked.

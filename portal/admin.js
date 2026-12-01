@@ -282,7 +282,7 @@ function withGrading(service, grading, P, level = "") {
   let t = String(service || "").replace(/\s+—\s+grading.*$/i, "").trim();
   const solo = /^grading submission/i.test(t);
   if (!grading) return solo ? t : t.replace(/\s*\+\s*grading submission\s*\([^)]*\)/i, "").trim();
-  if (t && !solo && !/\+\s*grading submission/i.test(t)) t += ` + Grading Submission (${moneyTxt(P ? P.gradingAddon : 5)})`;
+  if (t && !solo && !/\+\s*grading submission/i.test(t)) t += ` + Grading Submission (${moneyTxt(P ? P.gradingAddon : 10)})`;
   return `${t} — ${grading === "Not sure yet" ? "grading company not chosen yet" : "grading: " + grading}${grading === "PSA" && level ? ` (${level})` : ""}`.trim();
 }
 /** PSA service level menu (from the price list). */
@@ -313,7 +313,7 @@ function buildMenu(P) {
     (other ? `<option value="other" selected>As written: ${esc(other)}</option>` : "");
   return { items, html };
 }
-/** "Base Repair ($35) + Slab Cracking ($10) + Grading Submission ($5) — grading: PSA" → menu pick + add-ons. */
+/** "Base Repair ($35) + Slab Cracking ($10) + Grading Submission ($10) — grading: PSA" → menu pick + add-ons. */
 function parseService(text, M) {
   const t = String(text || "").trim();
   const crack = /\+\s*slab\s*cracking/i.test(t), grade = /\+\s*grading\s*submission/i.test(t);

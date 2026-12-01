@@ -25,14 +25,14 @@
         desc:"Advanced restoration for significant damage, including major corner or edge lifting, delamination or layer separation, dents or gouges over ¼ inch, and creases over ½ inch. Designed for cards requiring more extensive techniques, additional working time, or multiple rounds of restoration to achieve the best result possible." },
       { title:'Slab Cracking', type:'addon', price:15,
         desc:"Careful removal of your card from a graded slab so it can be cleaned, restored, or resubmitted. The slab is opened with care to protect the card's surface, edges, and corners." },
-      { title:'Grading Submission (PSA, CGC, BGS, TAG)', type:'grading', price:15,
-        desc:"We package your card and submit it to the grading company you choose: PSA, CGC, BGS or TAG. The grading company's own fees are separate (see How grading fees work)." }
+      { title:'Grading Submission (PSA, CGC, BGS, TAG)', type:'grading', price:20,
+        desc:"Restored Rarity packs the card and submits it to PSA, CGC, BGS, or TAG. The grading company's own fees are separate (see How grading fees work). The grading company alone assigns the grade." }
     ],
     bulk: [{ min:26, price: (globalThis.CLEANING_26_50_PRICE != null ? globalThis.CLEANING_26_50_PRICE : 7.5) }, { min:51, price:5 }],
     evalBulk: [{ min:26, price:16 }, { min:51, price:14 }],
     slabAddon: 10,
-    gradingNext: 5,
-    gradingAddon: 5
+    gradingNext: 10,
+    gradingAddon: 10
   };
 
   function applyPayload(pr){

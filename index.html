@@ -175,7 +175,7 @@
       {
         "@type": "Offer",
         "priceCurrency": "USD",
-        "price": "15",
+        "price": "20",
         "itemOffered": {
           "@type": "Service",
           "name": "Grading Submission (PSA, CGC, BGS, TAG)",
@@ -591,7 +591,17 @@
 
     <div class="value-basis-note" id="grading-fees" role="note" style="margin-top:18px;">
       <div class="vb-title">How grading submission fees work</div>
-      <p>My grading submission fee (<span class="grade-first-amt">$15</span> for the first card and <span class="grade-next-amt">$5</span> for each one after on its own, or <span class="grade-addon-amt">$5</span> per card added to another service) covers evaluating, packaging and sending your card to the grading company you choose: PSA, CGC, BGS or TAG.</p>
+      <p>Restored Rarity's grading submission fee is <span class="grade-first-amt">$20</span> for the first card and <span class="grade-next-amt">$10</span> for each additional card. The grading company's own fees are separate.</p>
+      <p>Added to another service, the grading submission is <span class="grade-addon-amt">$10</span> per card. Grade-Ready Evaluation is its own service and is not included in this fee.</p>
+      <p><b style="color:var(--white);">What's included</b></p>
+      <ul class="grade-steps">
+        <li>intake prep and inspection</li>
+        <li>submission paperwork to PSA, CGC, BGS, or TAG</li>
+        <li>a packed, insured, tracked shipment to the grader</li>
+        <li>status on the customer's private link and on homepage Track</li>
+        <li>coordinated return shipping</li>
+      </ul>
+      <p>Return insurance is optional and at the customer's cost. The grading company alone assigns the grade.</p>
       <p>Grading orders are paid in four steps:</p>
       <ol class="grade-steps">
         <li><b>Up front:</b> my grading submission fee, plus the Grade-Ready Evaluation fee if you chose one.</li>
@@ -601,7 +611,7 @@
       </ol>
       <p style="margin-top:4px;"><b style="color:var(--white);">PSA service levels</b> <span style="font-size:12px;">(set by PSA and subject to change; checked <span id="psa-checked">November 2026</span>)</span></p>
       <div class="psa-table-wrap"><table class="psa-table" id="psa-levels-table"><thead><tr><th>Level</th><th>Per card</th><th>Cards worth up to</th><th>Est. turnaround</th></tr></thead><tbody></tbody></table></div>
-      <p>PSA submissions are tracked step by step: you&rsquo;ll see when your card ships to PSA, arrives, is graded and is on its way back, on your private card link and in <a href="#track" style="color:var(--cyan);">Track Your Submission</a>.</p>
+      <p>Status for a PSA, CGC, BGS, or TAG submission shows on your private card link and in <a href="#track" style="color:var(--cyan);">Track Your Submission</a>, including the tracking number to the grader and the return tracking number when Restored Rarity has them. The grading company alone assigns the grade.</p>
     </div>
 
     <div class="ladder-group-label" style="margin-top:36px;">Card value surcharge</div>
@@ -635,7 +645,7 @@
         <select id="calc-service"><option value="0">Card Cleaning — $10</option><option value="1">Card Cleaning + Scratch Repair — $15</option><option value="2">Grade-Ready Evaluation + Deep Clean — $20</option><option value="3">Base Repair — $35</option><option value="4">Major Repair — $50</option><option value="5">Slab Cracking — $15</option></select>
       </div>
       <label class="addon-check" id="calc-crack-wrap" style="margin:-4px 0 16px;"><input type="checkbox" id="calc-crack"> <span>Also crack the card out of a graded slab (+<span class="slab-addon-amt">$10</span>)</span></label>
-      <label class="addon-check" id="calc-grade-wrap" style="margin:-8px 0 16px;"><input type="checkbox" id="calc-grade"> <span>Also submit it for grading: PSA, CGC, BGS or TAG (+<span class="grade-addon-amt">$5</span>)</span></label>
+      <label class="addon-check" id="calc-grade-wrap" style="margin:-8px 0 16px;"><input type="checkbox" id="calc-grade"> <span>Also submit it for grading: PSA, CGC, BGS or TAG (+<span class="grade-addon-amt">$10</span>)</span></label>
       <div class="field" id="calc-psa-wrap" style="display:none;">
         <label for="calc-psa">PSA service level <span class="hint-inline">(adds PSA&rsquo;s own fee; optional)</span></label>
         <select id="calc-psa"></select>
@@ -1276,7 +1286,7 @@
       <a href="/centering-calculator/">Centering calculator</a>
     </nav>
     <p class="footer-legal">Restored Rarity TCG is an independent card prep and submission service. We are not affiliated with, endorsed by, or sponsored by PSA, CGC, BGS (Beckett), or TAG. Grading company names are trademarks of their owners and are used only to identify the services we submit to. Every grade is assigned solely by the grading company, and we can't guarantee any grade.</p>
-    <div class="fyear">© <span id="year"></span> <span style="opacity:.55;">· build v11-25a</span></div>
+    <div class="fyear">© <span id="year"></span> <span style="opacity:.55;">· build v11-30a</span></div>
     <div class="fsite"><a href="/privacy/">Privacy</a> · Site by <a href="https://10pointstudios.com/?utm_source=restoredrarity&amp;utm_medium=referral&amp;utm_campaign=footer_credit" target="_blank" rel="noopener">10Point Studios</a></div>
   </footer>
 </div>
@@ -1403,7 +1413,7 @@ let REPAIR_TIERS = [
 ];
 let ADDON_TIERS = [
   {price:"$15", title:"Slab Cracking", type:"addon", sub:"Only $10 when combined with another service.", desc:"Careful removal of your card from a graded slab so it can be cleaned, restored, or resubmitted. The slab is opened with care to protect the card's surface, edges, and corners."},
-  {price:"$15", title:"Grading Submission (PSA, CGC, BGS, TAG)", type:"grading", sub:"$5 each additional card on its own. Only $5 per card when combined with another service.", desc:"We package your card and submit it to the grading company you choose: PSA, CGC, BGS or TAG. The grading company\u2019s own fees are separate (see How grading fees work)."}
+  {price:"$20", title:"Grading Submission (PSA, CGC, BGS, TAG)", type:"grading", sub:"$10 each additional card on its own. Only $10 per card when combined with another service.", desc:"Restored Rarity packs the card and submits it to PSA, CGC, BGS, or TAG. The grading company\u2019s own fees are separate (see How grading fees work). The grading company alone assigns the grade."}
 ];
 /* Both services use the same bands: 1–25, 26–50, 51+.
    Card Cleaning: $10, then $7.50 (CLEANING_26_50_PRICE) for 26–50, then $5 at 51+.
@@ -1414,8 +1424,8 @@ let PRICE_RULES = {
   bulk: [{ min: 26, price: CLEANING_26_50_PRICE }, { min: 51, price: 5 }], // Card Cleaning. 26–50 is CLEANING_26_50_PRICE in pricing-defaults.js
   evalBulk: [{ min: 26, price: 16 }, { min: 51, price: 14 }],               // Grade-Ready Evaluation
   slabAddon: 10,                                              // slab cracking added to another service
-  gradingNext: 5,                                             // grading submission on its own: each card after the first
-  gradingAddon: 5,                                            // grading submission added to another service, per card
+  gradingNext: 10,                                            // grading submission on its own: each card after the first
+  gradingAddon: 10,                                           // grading submission added to another service, per card
   // Grading payments (all graders): my grading fee (+ any Grade-Ready Evaluation) up front; 50% of the grader's base fee when the
   // cards ship to the grader, the other 50% 14 days later (unless agreed otherwise); return shipping + upcharges on the final
   // invoice, due within 72 hours of the invoice.
@@ -1478,7 +1488,7 @@ function renderBulkTables(){
   renderBulkTable('bulk-eval-table', 'Bulk Grade-Ready Evaluation', tierAmount(CLEAN_TIERS.find(isEvalTier), 20), PRICE_RULES.evalBulk);
 }
 let SLAB_CRACK_SOLO = 15, SLAB_CRACK_ADDON = 10;
-let GRADING_NEXT = 5, GRADING_ADDON = 5;
+let GRADING_NEXT = 10, GRADING_ADDON = 10;
 /* ---------- PSA service levels + the 50% / 50% split ---------- */
 const PSA_STEPS = [['cleared', 'Cleared for PSA'], ['shipped', 'Shipped to PSA'], ['arrived', 'Arrived at PSA'], ['grading', 'Being graded'],
   ['assembly', 'Slabbing & quality check'], ['graded', 'Grades are in'], ['returning', 'On the way back'], ['back', 'Back at Restored Rarity']];
@@ -2289,7 +2299,7 @@ function cardEntryTemplate(id){
             <select id="f-psalvl-${id}">${psaOptionsHtml('')}</select>
             <p class="psa-est" id="f-psaest-${id}"></p>
           </div>
-          <p class="grade-fee-note">My grading fee is due up front. The grading company&rsquo;s fee is separate: <span class="psa-ship-pct">${PRICE_RULES.psaPay.atShip}</span>% when your cards ship to the grader and the rest <span class="psa-later-days">${PRICE_RULES.psaPay.laterDays}</span> days later, unless we agree otherwise. Return shipping and any upcharge are on the final invoice (due within <span class="psa-due-hours">${PRICE_RULES.psaPay.dueHours}</span> hours). <a href="#grading-fees">How grading fees work</a></p>
+          <p class="grade-fee-note">Restored Rarity's grading submission fee is <span class="grade-first-amt">${(ADDON_TIERS.find(t => t.type === 'grading') || {}).price || money(20)}</span> for the first card and <span class="grade-next-amt">${money(GRADING_NEXT)}</span> for each additional card. The grading company's own fees are separate. Added to another service, it is <span class="grade-addon-amt">${money(GRADING_ADDON)}</span> per card, due up front. The grading company's fee: <span class="psa-ship-pct">${PRICE_RULES.psaPay.atShip}</span>% when your cards ship to the grader and the rest <span class="psa-later-days">${PRICE_RULES.psaPay.laterDays}</span> days later, unless we agree otherwise. Return shipping and any upcharge are on the final invoice (due within <span class="psa-due-hours">${PRICE_RULES.psaPay.dueHours}</span> hours). Return insurance is optional and at the customer's cost. <a href="#grading-fees">How grading fees work</a></p>
         </div>
       </div>
       <div class="field">
