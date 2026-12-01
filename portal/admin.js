@@ -2,11 +2,12 @@
 import { api, DEMO, esc, $, $$, pill, STATUSES, renderReport, wireReport, thumbOf, mediaUrl, fmtDate,
   fmtDateTime, installLightbox, installHint, toast, customerLink, progressSteps, STAGE_LABEL,
   pickedUpBox, pickedUpNote, classifyAdminAccess, renewSession, watchResume, reloadIfCodeIsStale,
-  signInMessage, pageHref, isAuthError, ASSET_VERSION } from "./common.js?v=20261201a";
-import * as U from "./scanupload.js?v=20261201a";
-import { sitePage, quotePanel, wireQuote, currentPrices, saveServicesToSheet, saveGradingToSheet } from "./site.js?v=20261201a";
-import { levelFromService } from "./psa.js?v=20261201a";
-import { gradingPanel, wireGrading, stageLabel, isGrader } from "./grading.js?v=20261201a";
+  signInMessage, pageHref, isAuthError, ASSET_VERSION, compareIntakesNewestFirst,
+  sortIntakesNewestFirst } from "./common.js?v=20261201b";
+import * as U from "./scanupload.js?v=20261201b";
+import { sitePage, quotePanel, wireQuote, currentPrices, saveServicesToSheet, saveGradingToSheet } from "./site.js?v=20261201b";
+import { levelFromService } from "./psa.js?v=20261201b";
+import { gradingPanel, wireGrading, stageLabel, isGrader } from "./grading.js?v=20261201b";
 
 const app = $("#app");
 let S = null; // { customers, submissions, cards, scans, photos }
@@ -19,8 +20,7 @@ installLightbox();
 const byId = (t, id) => S[t].find((x) => x.id === id);
 const customerOf = (sub) => byId("customers", sub.customer_id);
 const subCards = (subId) => S.cards.filter((c) => c.submission_id === subId).sort((a, b) => a.card_number - b.card_number);
-const custSubs = (custId) => S.submissions.filter((s) => s.customer_id === custId)
-  .sort((a, b) => b.created_at.localeCompare(a.created_at));
+const custSubs = (custId) => sortIntakesNewestFirst(S.submissions.filter((s) => s.customer_id === custId));
 const cardScans = (cardId) => S.scans.filter((x) => x.card_id === cardId);
 const statusSelect = (id, val, extra = "") => `<select id="${id}" ${extra}>${STATUSES.map(([k, l]) =>
   `<option value="${k}" ${k === val ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>`;
@@ -184,7 +184,7 @@ async function refreshAll({ quiet = false, keepScroll = false } = {}) {
 }
 
 async function start() {
-  if (DEMO) await import("./demo/demo-data.js?v=20261201a").catch(() => {});
+  if (DEMO) await import("./demo/demo-data.js?v=20261201b").catch(() => {});
   await refreshAll({ quiet: true, keepScroll: false });
 }
 
@@ -307,7 +307,7 @@ function dashboard() {
       const hay = [s.code, c.name, c.email, c.phone, s.service, ...subCards(s.id).map((k) => k.name + " " + k.details)]
         .join(" ").toLowerCase();
       return words.every((w) => hay.includes(w));
-    }).sort((a, b) => b.created_at.localeCompare(a.created_at));
+    }).sort(compareIntakesNewestFirst);
     $("#rows").innerHTML = rows.map((s) => {
       const c = customerOf(s) || {};
       return `<tr class="click" data-go="#/submission/${s.id}"><td><b>${esc(s.code)}</b></td>

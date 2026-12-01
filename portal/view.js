@@ -1,9 +1,9 @@
 // Customer view: everything under one profile, opened by a private link.
 import { api, DEMO, esc, $, $$, pill, progressSteps, renderReport, wireReport, thumbOf, mediaUrl,
   fmtDate, installLightbox, installHint, toast, pickedUpBox, pickedUpNote, watchResume,
-  reloadIfCodeIsStale, isAuthError } from "./common.js?v=20261201a";
-import { psaCustomerHtml } from "./psa.js?v=20261201a";
-import { gradingCustomerHtml, stageLabel, normalLabel } from "./grading.js?v=20261201a";
+  reloadIfCodeIsStale, isAuthError, sortIntakesNewestFirst } from "./common.js?v=20261201b";
+import { psaCustomerHtml } from "./psa.js?v=20261201b";
+import { gradingCustomerHtml, stageLabel, normalLabel } from "./grading.js?v=20261201b";
 
 const CFG = window.RR_CONFIG || {};
 const app = $("#app");
@@ -43,7 +43,7 @@ async function renewCustomerSession() {
 }
 
 async function fetchData() {
-  if (DEMO) await import("./demo/demo-data.js?v=20261201a").catch(() => {});
+  if (DEMO) await import("./demo/demo-data.js?v=20261201b").catch(() => {});
   if (!token()) {
     fail("This link is missing its code. Please use the full link we sent you.");
     return false;
@@ -63,6 +63,7 @@ async function fetchData() {
     fail("This link isn't valid anymore. Please contact us for a new one.");
     return false;
   }
+  if (Array.isArray(next.submissions)) next.submissions = sortIntakesNewestFirst(next.submissions);
   data = next;
   if (!DEMO) { try { localStorage.setItem(TOKEN_KEY, token()); } catch {} }
   installHint("My Cards");
@@ -154,6 +155,7 @@ function wirePhotos(root) {
       }
       toast("Thanks! Your photos were added.");
       data = await api.portalGet(token());
+      if (data && Array.isArray(data.submissions)) data.submissions = sortIntakesNewestFirst(data.submissions);
       route();
     } catch (e) {
       toast("Upload failed: " + e.message, 5000);
@@ -164,7 +166,9 @@ function wirePhotos(root) {
     e.stopPropagation();
     if (!confirm("Remove this photo?")) return;
     await api.customerDeletePhoto(token(), b.dataset.del);
-    data = await api.portalGet(token()); route();
+    data = await api.portalGet(token());
+    if (data && Array.isArray(data.submissions)) data.submissions = sortIntakesNewestFirst(data.submissions);
+    route();
   }));
 }
 

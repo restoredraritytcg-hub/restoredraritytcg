@@ -645,6 +645,18 @@ arrow keys (Alt = outer marker), save, or reset to auto.
     change reloads the installed app without deleting the Home Screen icon. The standalone Scan Station at
     `/scanner/` was left as-is (its own app).
 
+33. **Built Dec 1, 2026 (draft PR, not merged): newest intakes stay at the top of the list.**
+    Admin submissions, each customer's submissions, the scan station's submission list, demo mode, and the
+    customer link list intakes by `created_at` descending. A missing or invalid timestamp sorts after every
+    real one. When two timestamps match, the higher `id` comes first, then the higher submission code.
+    `api.loadAll()` asks Supabase for submissions in that order (`created_at` descending, nulls last, then
+    `id` descending) on every 1,000-row page, then sorts the loaded rows the same way, so a later page cannot
+    drop or repeat an intake. Status filters and "Needs email" keep this order. The customer list stays
+    alphabetical, and cards on an order stay in card-number order. Cache-bust is `20261201b` (`ASSET_VERSION`,
+    `rr-asset`, and `?v=` on local JS/CSS), up from `20261201a`, so an installed Home Screen app reloads this
+    code. No Supabase SQL and no Apps Script paste. **Owner step:** review and merge the draft PR when this
+    should go live.
+
 **Keep this file current:** the owner wants this Status section updated whenever a step is finished or a
 next step is decided — do it as part of the work, without being asked.
 

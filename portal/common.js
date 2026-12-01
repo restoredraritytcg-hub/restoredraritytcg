@@ -6,7 +6,7 @@ export const DEMO = new URLSearchParams(location.search).has("demo") ||
 // Cache-bust for local JS/CSS. Bump this together with every `?v=` and
 // `<meta name="rr-asset">` (search for the old string). The public footer's
 // "build vMM-DDx" is a separate stamp for customer-facing copy.
-export const ASSET_VERSION = "20261201a";
+export const ASSET_VERSION = "20261201b";
 
 // ------------------------------------------------------------ helpers
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
@@ -456,12 +456,63 @@ async function defaultAssetHtml() {
   return res.text();
 }
 
-async function fetchAll(client, table) {
+// Newest intake first. A parseable created_at beats a missing or invalid one.
+// Equal timestamps (including two missing ones) break the tie by id descending,
+// then by submission code descending, so the order does not depend on fetch order.
+export function intakeMillis(row) {
+  if (!row) return null;
+  const raw = row.created_at;
+  if (raw == null || raw === "") return null;
+  if (raw instanceof Date) {
+    const t = raw.getTime();
+    return Number.isFinite(t) ? t : null;
+  }
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : null;
+  const t = Date.parse(raw);
+  return Number.isFinite(t) ? t : null;
+}
+function compareTextDesc(a, b) {
+  const sa = a == null ? "" : String(a);
+  const sb = b == null ? "" : String(b);
+  if (sa === sb) return 0;
+  return sa < sb ? 1 : -1;
+}
+export function compareIntakesNewestFirst(a, b) {
+  const ta = intakeMillis(a);
+  const tb = intakeMillis(b);
+  if (ta !== tb) {
+    if (ta == null) return 1;
+    if (tb == null) return -1;
+    return tb - ta;
+  }
+  return compareTextDesc(a && a.id, b && b.id) || compareTextDesc(a && a.code, b && b.code);
+}
+export function sortIntakesNewestFirst(rows) {
+  return [...(rows || [])].sort(compareIntakesNewestFirst);
+}
+
+// PostgREST page order for submissions. created_at descending puts the newest
+// intakes on the first page; id descending is a total order, so a later page
+// cannot skip or repeat a row. nullsFirst:false keeps missing timestamps last.
+export const INTAKE_PAGE_ORDER = Object.freeze([
+  Object.freeze(["created_at", Object.freeze({ ascending: false, nullsFirst: false })]),
+  Object.freeze(["id", Object.freeze({ ascending: false })]),
+]);
+const PAGE_SIZE = 1000;
+
+export async function fetchAll(client, table) {
   const out = [];
-  for (let from = 0; ; from += 1000) {
-    const rows = must(await client.from(table).select("*").range(from, from + 999));
-    out.push(...rows);
-    if (rows.length < 1000) return out;
+  const order = table === "submissions" ? INTAKE_PAGE_ORDER : null;
+  for (let from = 0; ; from += PAGE_SIZE) {
+    let query = client.from(table).select("*");
+    if (order) {
+      for (const [column, opts] of order) query = query.order(column, opts);
+    }
+    const rows = must(await query.range(from, from + PAGE_SIZE - 1));
+    out.push(...(rows || []));
+    if (!rows || rows.length < PAGE_SIZE) {
+      return table === "submissions" ? sortIntakesNewestFirst(out) : out;
+    }
   }
 }
 
@@ -604,8 +655,7 @@ export const demoApi = {
     if (!c) return null;
     return {
       customer: { name: c.name, storage_key: c.storage_key },
-      submissions: d.submissions.filter((s) => s.customer_id === c.id)
-        .sort((a, b) => b.created_at.localeCompare(a.created_at)).map((s) => ({
+      submissions: sortIntakesNewestFirst(d.submissions.filter((s) => s.customer_id === c.id)).map((s) => ({
           ...s, internal_notes: undefined,
           grading_lots: (d.grading_lots || []).filter((l) => l.submission_id === s.id).map((l) => ({ ...l, internal_notes: undefined })),
           cards: d.cards.filter((k) => k.submission_id === s.id).sort((a, b) => a.card_number - b.card_number)
@@ -630,6 +680,7 @@ export const demoApi = {
   async loadAll() { // copies, so the admin page's own bookkeeping doesn't double-add rows
     const d = demoStore();
     const out = Object.fromEntries(Object.entries(d).map(([k, v]) => [k, Array.isArray(v) ? [...v] : v]));
+    out.submissions = sortIntakesNewestFirst(out.submissions);
     if (!Array.isArray(out.grading_lots)) out.grading_lots = [];
     if (!Array.isArray(out.grading_stage_events)) out.grading_stage_events = [];
     out.gradingTablesReady = true;

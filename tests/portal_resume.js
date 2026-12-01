@@ -11,7 +11,7 @@ function check(name, cond) {
   else { failed++; console.error("FAIL " + name); }
 }
 
-const VERSION = "20261201a";
+const VERSION = "20261201b";
 const root = path.join(__dirname, "..");
 
 // ---- load portal/common.js with a browser stand-in (demo, so nothing calls Supabase)
@@ -204,16 +204,16 @@ check("permission error on a live session is not 'not an admin'",
     demo: false,
     version: VERSION,
     href: "http://localhost/portal/admin.html?demo=1",
-    fetchHtml: async () => '<meta name="rr-asset" content="20261201b">',
+    fetchHtml: async () => '<meta name="rr-asset" content="20261201c">',
     replace: (url) => replaced.push(url),
     storage: { get: () => stored.v || null, set: (v) => { stored.v = v; } },
   });
-  check("newer rr-asset reloads once", stale === true && replaced.length === 1 && /[?&]v=20261201b/.test(replaced[0]) && /demo=1/.test(replaced[0]));
+  check("newer rr-asset reloads once", stale === true && replaced.length === 1 && /[?&]v=20261201c/.test(replaced[0]) && /demo=1/.test(replaced[0]));
   const again = await C.reloadIfCodeIsStale({
     demo: false,
     version: VERSION,
     href: "http://localhost/portal/admin.html",
-    fetchHtml: async () => '<meta name="rr-asset" content="20261201b">',
+    fetchHtml: async () => '<meta name="rr-asset" content="20261201c">',
     replace: (url) => replaced.push(url),
     storage: { get: () => stored.v || null, set: (v) => { stored.v = v; } },
   });
