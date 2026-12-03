@@ -6,7 +6,7 @@ export const DEMO = new URLSearchParams(location.search).has("demo") ||
 // Cache-bust for local JS/CSS. Bump this together with every `?v=` and
 // `<meta name="rr-asset">` (search for the old string). The public footer's
 // "build vMM-DDx" is a separate stamp for customer-facing copy.
-export const ASSET_VERSION = "20261201b";
+export const ASSET_VERSION = "20261203a";
 
 // ------------------------------------------------------------ helpers
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
@@ -370,7 +370,8 @@ export function pageHref(file, hash = "") {
 }
 
 // One follow-up when events arrive while a refresh is already running.
-// schedule() debounces so visibility + pageshow + focus become a single refresh.
+// schedule() debounces so a real resume (hidden tab, installed app, or bfcache)
+// becomes a single refresh. A desktop window focus is not a resume.
 export function createResumeScheduler(run, {
   debounceMs = 500,
   setTimer = (fn, ms) => setTimeout(fn, ms),
@@ -400,20 +401,166 @@ export function createResumeScheduler(run, {
   };
 }
 
+// A desktop click away and back fires window focus (and often a very short
+// visibilitychange). That must not reload the portal. Resume only after the
+// page was actually hidden, the installed home-screen app is coming back, or
+// the browser restored the page from bfcache. Form guards live in the pages
+// that call this, because a scheduled refresh still has to skip a rebuild
+// while someone is typing.
+export const RESUME_HIDDEN_MS = 45000;
+
+export function isStandaloneDisplay(env = {}) {
+  const nav = env.navigator || (typeof navigator !== "undefined" ? navigator : null);
+  let mm = env.matchMedia;
+  if (typeof mm !== "function") mm = typeof matchMedia === "function" ? matchMedia : null;
+  if (typeof mm === "function") {
+    for (const q of ["(display-mode: standalone)", "(display-mode: minimal-ui)"]) {
+      try { if (mm(q)?.matches) return true; } catch { /* some engines reject the query */ }
+    }
+  }
+  return !!(nav && nav.standalone === true);
+}
+
+// #/new and #/site are editors even before the first keystroke: routing them
+// again replaces the form with "Loading…". Customer, submission, and card
+// pages are views until a field is dirty or focused (see readEditingState).
+export function hashIsEditorRoute(hash) {
+  const path = String(hash || "").replace(/^#/, "").split("?")[0].replace(/^\//, "");
+  const top = path.split("/")[0];
+  return top === "new" || top === "site";
+}
+
+function classNames(el) {
+  if (!el) return [];
+  if (el.classList && typeof el.classList.contains === "function") return el.classList;
+  return String(el.className || "").trim().split(/\s+/).filter(Boolean);
+}
+function hasClass(el, name) {
+  const names = classNames(el);
+  if (typeof names.contains === "function") return names.contains(name);
+  return names.includes(name);
+}
+function isHiddenEl(el) {
+  if (!el) return true;
+  if (el.hidden === true) return true;
+  if (el.hidden === false) return false;
+  return el.getAttribute?.("hidden") != null;
+}
+const NON_EDIT_INPUT = new Set(["button", "submit", "reset", "hidden", "image"]);
+function inputType(el) {
+  return String(el?.type || el?.getAttribute?.("type") || "").toLowerCase();
+}
+function isLiveField(el) {
+  return el?.dataset?.resumeLive === "1" || el?.getAttribute?.("data-resume-live") === "1";
+}
+function isEditField(el) {
+  if (!el || el.disabled) return false;
+  const tag = el.tagName;
+  if (tag === "TEXTAREA" || tag === "SELECT") return true;
+  if (tag === "INPUT") return !NON_EDIT_INPUT.has(inputType(el) || "text");
+  return !!el.isContentEditable;
+}
+function isDirtyField(el) {
+  if (!el) return false;
+  const type = inputType(el);
+  if (type === "file") return !!(el.files && el.files.length);
+  if (!isEditField(el) || isLiveField(el)) return false;
+  if (type === "checkbox" || type === "radio") return !!el.checked !== !!el.defaultChecked;
+  if (el.tagName === "SELECT") {
+    const opts = [...(el.options || [])];
+    if (!opts.length) return String(el.value ?? "") !== String(el.defaultValue ?? "");
+    const defaults = opts.filter((o) => o.defaultSelected);
+    if (!defaults.length) return el.selectedIndex > 0;
+    return opts.some((o) => !!o.selected !== !!o.defaultSelected);
+  }
+  return String(el.value ?? "") !== String(el.defaultValue ?? "");
+}
+function isFocusedField(el) {
+  if (!isEditField(el)) return false;
+  return true;
+}
+function textOf(el) {
+  return String(el?.textContent || "").trim();
+}
+function uploadBusy(doc) {
+  for (const id of ["upmsg", "svmsg", "gmsg"]) {
+    const text = textOf(doc.getElementById?.(id));
+    if (text && !/^saved\b/i.test(text)) return true;
+  }
+  for (const b of doc.querySelectorAll?.("button") || []) {
+    if (b.id === "refresh") continue;
+    if (/uploading|finding the card|sending…/i.test(b.textContent || "")) return true;
+  }
+  return false;
+}
+function modalOpen(doc) {
+  const q = (sel) => doc.querySelector?.(sel);
+  if (q(".rrc") || q("dialog[open]") || q("[aria-modal='true']")) return true;
+  const dialog = q("[role='dialog']");
+  if (dialog && !isHiddenEl(dialog)) return true;
+  const lb = doc.getElementById?.("lb");
+  if (lb && hasClass(lb, "on")) return true;
+  for (const box of doc.querySelectorAll?.(".rrcs") || []) if (!isHiddenEl(box)) return true;
+  return false;
+}
+
+// Snapshot of "don't rebuild the page". `unsavedCapture` is the scan station's
+// in-memory front/back that has not been saved yet (it is not a form field).
+export function readEditingState(doc = document, hash = "", extra = {}) {
+  const fields = [...(doc?.querySelectorAll?.("input, textarea, select") || [])];
+  const sv = doc?.getElementById?.("svbody");
+  const active = doc?.activeElement;
+  return {
+    hash: hash || "",
+    editorRoute: hashIsEditorRoute(hash),
+    adjustServicesOpen: !!(sv && !isHiddenEl(sv)),
+    modalOpen: doc ? modalOpen(doc) : false,
+    focusedField: !!(active && isFocusedField(active)),
+    dirtyField: fields.some(isDirtyField),
+    uploadOpen: fields.some((el) => inputType(el) === "file" && el.files && el.files.length) || (doc ? uploadBusy(doc) : false),
+    unsavedCapture: !!extra.unsavedCapture,
+  };
+}
+
+export function editingBlocksResume(state = {}) {
+  return !!(state.editorRoute || state.adjustServicesOpen || state.modalOpen
+    || state.focusedField || state.dirtyField || state.uploadOpen || state.unsavedCapture);
+}
+
+// Automatic resume must not hard-reload or re-render while a form is open.
+// The Refresh button and the first load pass manual:true and always proceed.
+export function planResumeRefresh({ manual = false, blocked = false } = {}) {
+  if (manual || !blocked) return { stale: true, render: true, defer: false };
+  return { stale: false, render: false, defer: true };
+}
+
 export function watchResume(run, opts = {}) {
   const sched = createResumeScheduler(run, opts);
-  const onVis = () => { if (document.visibilityState === "visible") sched.schedule(); };
+  const hiddenMs = opts.hiddenMs ?? RESUME_HIDDEN_MS;
+  const now = opts.now || (() => Date.now());
+  const standalone = opts.standalone || (() => isStandaloneDisplay());
+  let hiddenAt = document.visibilityState === "hidden" ? now() : null;
+  const awayLongEnough = () => hiddenAt != null && now() - hiddenAt >= hiddenMs;
+  const onVis = () => {
+    if (document.visibilityState === "hidden") {
+      if (hiddenAt == null) hiddenAt = now();
+      return;
+    }
+    if (document.visibilityState !== "visible") return;
+    const resume = standalone() || awayLongEnough();
+    hiddenAt = null;
+    if (resume) sched.schedule();
+  };
+  // pageshow covers the first display and bfcache (event.persisted). The
+  // refresh handler applies the same form guards as a long hide.
   const onPage = (event) => {
     if (event?.persisted || document.visibilityState === "visible") sched.schedule();
   };
-  const onFocus = () => sched.schedule();
   document.addEventListener("visibilitychange", onVis);
   window.addEventListener("pageshow", onPage);
-  window.addEventListener("focus", onFocus);
   return () => {
     document.removeEventListener("visibilitychange", onVis);
     window.removeEventListener("pageshow", onPage);
-    window.removeEventListener("focus", onFocus);
   };
 }
 

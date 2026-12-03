@@ -89,9 +89,13 @@ arrow keys (Alt = outer marker), save, or reset to auto.
   meta tags in `admin.html` / `scan.html`. No service worker on purpose (uploads must never be served stale).
   Local JS/CSS (and the portal manifest link) carry `?v=YYYYMMDDx`, the same string as `ASSET_VERSION` in
   `portal/common.js` and `<meta name="rr-asset">`. Search for the old string and bump them together. The public
-  footer's `build vMM-DDx` is a separate stamp for customer-facing copy. Opening or returning to the installed
-  app renews the Supabase session with `refreshSession()` and reloads data (including grading lots). A newer
-  `rr-asset` on the server reloads the page once. An expired session shows the sign-in form.
+  footer's `build vMM-DDx` is a separate stamp for customer-facing copy. Returning to the installed
+  app (standalone, or iOS `navigator.standalone`) renews the Supabase session with `refreshSession()` and
+  reloads data (including grading lots). A desktop window `focus`, or a hide shorter than 45 seconds, does not.
+  Open forms are left alone until the user leaves them or taps Refresh: `#/new`, `#/site`, Adjust services
+  (`#svbody`), a dirty or focused field (customer, submission, card, quote discount, grading lot), a photo or
+  scan upload, an open modal, and an unsaved scan-station capture. A newer `rr-asset` on the server reloads
+  the page once, and that reload waits too while a form is open. An expired session shows the sign-in form.
 - Customer page `view.html` has Apple tags + icon ("My Cards") but **no manifest**, so iOS keeps the full private
   link; `view.js` also remembers the last valid token in localStorage (`rr-view-token`) and uses it when the hash
   has none.
@@ -656,6 +660,20 @@ arrow keys (Alt = outer marker), save, or reset to auto.
     `rr-asset`, and `?v=` on local JS/CSS), up from `20261201a`, so an installed Home Screen app reloads this
     code. No Supabase SQL and no Apps Script paste. **Owner step:** review and merge the draft PR when this
     should go live.
+
+34. **Built Dec 3, 2026 (draft PR, not merged): clicking back into the desktop window no longer wipes New submission (RR-021).**
+    Regression from the RR-020 resume listener (status 32): `watchResume` treated every window `focus` as a
+    resume, so alt-tabbing out of the desktop browser and back called `refreshAll` → `route()` → `newSubmission()`,
+    which replaced `#/new` with "Loading your services…" and a blank card row. `focus` is no longer a resume
+    signal. A `visibilitychange` refreshes only after the page was hidden for 45 seconds, or immediately when
+    the portal is the installed home-screen app. `pageshow` (including bfcache) still schedules a refresh, and
+    the same form guard applies: while a form, editor, modal, upload, or unsaved scan is open, the automatic
+    refresh renews the session but does not call `route()` or the stale-code `location.replace`. That covers
+    `#/new`, `#/site/*`, open Adjust services, dirty or focused customer / submission / card fields, the quote
+    discount, grading lot and stage edits, photo and scan uploads, and an unsaved scan-station capture.
+    Manual Refresh and the first load (including `?demo`) still rebuild. Cache-bust is `20261203a`
+    (`ASSET_VERSION`, `rr-asset`, and `?v=` on local JS/CSS), up from `20261201b`. No Supabase SQL and no
+    Apps Script paste. **Owner step:** review and merge the draft PR when this should go live.
 
 **Keep this file current:** the owner wants this Status section updated whenever a step is finished or a
 next step is decided — do it as part of the work, without being asked.

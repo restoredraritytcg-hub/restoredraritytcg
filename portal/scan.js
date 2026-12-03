@@ -5,8 +5,9 @@
 // centering and saves everything to the portal under the chosen submission and card.
 import { api, DEMO, esc, $, $$, pill, toast, STAGE_LABEL,   centeringGrades, classifyAdminAccess,
   renewSession, watchResume, reloadIfCodeIsStale, signInMessage, pageHref, isAuthError,
-  ASSET_VERSION, sortIntakesNewestFirst } from "./common.js?v=20261201b";
-import * as U from "./scanupload.js?v=20261201b";
+  ASSET_VERSION, sortIntakesNewestFirst, readEditingState, editingBlocksResume,
+  planResumeRefresh } from "./common.js?v=20261203a";
+import * as U from "./scanupload.js?v=20261203a";
 
 const app = $("#app");
 let S = null;
@@ -25,6 +26,20 @@ if (DEMO) $("#demo").innerHTML = '<div class="demo-banner">Demo mode — sample 
 // ------------------------------------------------------------------ start
 let stationReady = false;
 let refreshing = null;
+let resumeDeferred = false;
+
+function capturePending() {
+  return !!(st.cap.front || st.cap.back || st.busy || st.queue.length);
+}
+function resumeBlocked() {
+  return editingBlocksResume(readEditingState(document, location.hash, { unsavedCapture: capturePending() }));
+}
+function maybeFlushDeferred() {
+  if (!resumeDeferred || refreshing || !stationReady) return;
+  if (resumeBlocked()) return;
+  resumeDeferred = false;
+  refreshAll({ quiet: true, manual: false });
+}
 
 function stampNav() {
   $$("a[href]").forEach((a) => {
@@ -47,13 +62,14 @@ function refreshSubmissionList() {
   if (st.subId && S.submissions.some((s) => s.id === st.subId)) renderSub();
 }
 
-async function refreshAll({ quiet = false } = {}) {
+async function refreshAll({ quiet = false, manual = false } = {}) {
   if (refreshing) return refreshing;
   const b = $("#refresh");
   const job = (async () => {
     if (b) { b.disabled = true; b.textContent = "Refreshing…"; }
     try {
-      if (await reloadIfCodeIsStale()) return;
+      const plan = planResumeRefresh({ manual, blocked: !manual && resumeBlocked() });
+      if (plan.stale && await reloadIfCodeIsStale()) return;
       let session = null, sessionError = null;
       try { session = await renewSession(); }
       catch (err) { sessionError = err; }
@@ -82,20 +98,30 @@ async function refreshAll({ quiet = false } = {}) {
         return;
       }
       $("#topbar").hidden = false;
+      if (!plan.render) {
+        resumeDeferred = true;
+        return;
+      }
+      resumeDeferred = false;
       S = await api.loadAll();
       if (!stationReady) {
         stationReady = true;
         stampNav();
         $("#signout").onclick = async () => { await api.signOut(); location.reload(); };
-        $("#refresh").onclick = () => refreshAll({ quiet: false });
-        watchResume(() => refreshAll({ quiet: true }));
+        $("#refresh").onclick = () => refreshAll({ quiet: false, manual: true });
+        document.addEventListener("click", () => queueMicrotask(maybeFlushDeferred));
+        document.addEventListener("focusout", () => queueMicrotask(maybeFlushDeferred));
+        watchResume(() => refreshAll({ quiet: true, manual: false }));
         skeleton();
         const remembered = await idbGet("dir").catch(() => null);
         if (remembered) offerResume(remembered);
         // Admin "📷 Scan" links open scan.html#sub=<id>&card=<n>&stage=<stage> in the tab named "rr-scan";
         // only the hash changes when this tab is already open, so folder watching keeps running.
         window.name = "rr-scan";
-        window.addEventListener("hashchange", applyHash);
+        window.addEventListener("hashchange", () => {
+          applyHash();
+          if (resumeDeferred && !resumeBlocked()) refreshAll({ quiet: true, manual: false });
+        });
         applyHash();
         window.rrScan = { useDirectory: (d) => startWatching(d), state: st, process: (f) => enqueue({ file: f, name: f.name }) };
       } else {
@@ -121,8 +147,8 @@ async function refreshAll({ quiet = false } = {}) {
 }
 
 async function start() {
-  if (DEMO) await import("./demo/demo-data.js?v=20261201b").catch(() => {});
-  await refreshAll({ quiet: true });
+  if (DEMO) await import("./demo/demo-data.js?v=20261203a").catch(() => {});
+  await refreshAll({ quiet: true, manual: true });
 }
 
 function login(message = "") {
@@ -145,14 +171,14 @@ function skeleton() {
   <div>
     <div class="panel">
       <label class="f" style="margin-top:0">1 · Submission</label>
-      <input type="search" id="subq" list="subs" placeholder="Type a code or customer name…" autocomplete="off">
+      <input type="search" id="subq" data-resume-live="1" list="subs" placeholder="Type a code or customer name…" autocomplete="off">
       <datalist id="subs">${subs.map((s) => `<option value="${esc(s.code)} · ${esc(cust(s).name || "")}">`).join("")}</datalist>
       <div id="subinfo"></div>
       <label class="f">2 · Stage</label>
       <div class="seg" id="stage">${["before", "progress", "after"].map((k) =>
         `<button data-v="${k}" class="${k === st.stage ? "on" : ""}">${esc(STAGE_LABEL[k].split(" (")[0])}</button>`).join("")}</div>
       <div class="grid2" style="gap:10px">
-        <div><label class="f">3 · Card #</label><input type="text" id="cardno" inputmode="numeric" value="1"></div>
+        <div><label class="f">3 · Card #</label><input type="text" id="cardno" data-resume-live="1" inputmode="numeric" value="1"></div>
         <div><label class="f">Cards per scan</label><div class="seg" id="perscan">
           ${[1, 2, 3].map((n) => `<button data-v="${n}" class="${cfg.perScan === n ? "on" : ""}">${n}</button>`).join("")}</div></div>
       </div>
@@ -168,10 +194,10 @@ function skeleton() {
         choose a file<input type="file" id="pick" accept="image/png,image/jpeg" multiple hidden></label></div>
       <details style="margin-top:12px"><summary class="small muted" style="cursor:pointer">Settings</summary>
         <label class="f">Resolution if the file doesn't say</label>
-        <select id="ddpi">${[600, 1200, 2400].map((d) => `<option ${d === cfg.defaultDpi ? "selected" : ""}>${d}</option>`).join("")}</select>
-        <label class="small" style="display:block;margin-top:10px"><input type="checkbox" id="autosave" ${cfg.autoSave ? "checked" : ""}>
+        <select id="ddpi" data-resume-live="1">${[600, 1200, 2400].map((d) => `<option ${d === cfg.defaultDpi ? "selected" : ""}>${d}</option>`).join("")}</select>
+        <label class="small" style="display:block;margin-top:10px"><input type="checkbox" id="autosave" data-resume-live="1" ${cfg.autoSave ? "checked" : ""}>
           Save to the portal automatically after the back is scanned</label>
-        <label class="small" style="display:block;margin-top:6px"><input type="checkbox" id="organize" ${cfg.organize ? "checked" : ""}>
+        <label class="small" style="display:block;margin-top:6px"><input type="checkbox" id="organize" data-resume-live="1" ${cfg.organize ? "checked" : ""}>
           Move each original into a folder named after its submission</label>
       </details>
     </div>

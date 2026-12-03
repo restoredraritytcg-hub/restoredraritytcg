@@ -1,9 +1,10 @@
 // Customer view: everything under one profile, opened by a private link.
 import { api, DEMO, esc, $, $$, pill, progressSteps, renderReport, wireReport, thumbOf, mediaUrl,
   fmtDate, installLightbox, installHint, toast, pickedUpBox, pickedUpNote, watchResume,
-  reloadIfCodeIsStale, isAuthError, sortIntakesNewestFirst } from "./common.js?v=20261201b";
-import { psaCustomerHtml } from "./psa.js?v=20261201b";
-import { gradingCustomerHtml, stageLabel, normalLabel } from "./grading.js?v=20261201b";
+  reloadIfCodeIsStale, isAuthError, sortIntakesNewestFirst, readEditingState,
+  editingBlocksResume, planResumeRefresh } from "./common.js?v=20261203a";
+import { psaCustomerHtml } from "./psa.js?v=20261203a";
+import { gradingCustomerHtml, stageLabel, normalLabel } from "./grading.js?v=20261203a";
 
 const CFG = window.RR_CONFIG || {};
 const app = $("#app");
@@ -22,13 +23,27 @@ installLightbox();
 
 let refreshing = null;
 let resumeBound = false;
+let resumeDeferred = false;
+let routingFromRefresh = false;
+
+function resumeBlocked() {
+  return editingBlocksResume(readEditingState(document, location.hash));
+}
+function maybeFlushDeferred() {
+  if (!resumeDeferred || refreshing || !data) return;
+  if (resumeBlocked()) return;
+  resumeDeferred = false;
+  refreshView({ quiet: true, keepScroll: true, manual: false });
+}
 
 function bindResume() {
   if (resumeBound) return;
   resumeBound = true;
   const b = $("#refresh");
-  if (b) b.onclick = () => refreshView({ quiet: false, keepScroll: false });
-  watchResume(() => refreshView({ quiet: true, keepScroll: true }));
+  if (b) b.onclick = () => refreshView({ quiet: false, keepScroll: false, manual: true });
+  document.addEventListener("click", () => queueMicrotask(maybeFlushDeferred));
+  document.addEventListener("focusout", () => queueMicrotask(maybeFlushDeferred));
+  watchResume(() => refreshView({ quiet: true, keepScroll: true, manual: false }));
 }
 
 async function renewCustomerSession() {
@@ -43,7 +58,7 @@ async function renewCustomerSession() {
 }
 
 async function fetchData() {
-  if (DEMO) await import("./demo/demo-data.js?v=20261201b").catch(() => {});
+  if (DEMO) await import("./demo/demo-data.js?v=20261203a").catch(() => {});
   if (!token()) {
     fail("This link is missing its code. Please use the full link we sent you.");
     return false;
@@ -70,17 +85,25 @@ async function fetchData() {
   return true;
 }
 
-async function refreshView({ quiet = false, keepScroll = false } = {}) {
+async function refreshView({ quiet = false, keepScroll = false, manual = false } = {}) {
   if (refreshing) return refreshing;
   const b = $("#refresh");
   const job = (async () => {
     if (b) { b.disabled = true; b.textContent = "Refreshing…"; }
     try {
-      if (await reloadIfCodeIsStale()) return;
+      const plan = planResumeRefresh({ manual, blocked: !manual && resumeBlocked() });
+      if (plan.stale && await reloadIfCodeIsStale()) return;
       const ok = await fetchData();
       if (!ok || !data) return;
+      if (!plan.render) {
+        resumeDeferred = true;
+        return;
+      }
+      resumeDeferred = false;
       const y = keepScroll ? window.scrollY : 0;
-      route();
+      routingFromRefresh = true;
+      try { route(); }
+      finally { routingFromRefresh = false; }
       if (keepScroll) window.scrollTo(0, y);
       if (!quiet) toast("Up to date.");
     } catch (e) {
@@ -95,7 +118,7 @@ async function refreshView({ quiet = false, keepScroll = false } = {}) {
 
 async function load() {
   bindResume();
-  await refreshView({ quiet: true, keepScroll: false });
+  await refreshView({ quiet: true, keepScroll: false, manual: true });
 }
 
 function fail(msg) {
@@ -110,8 +133,16 @@ function route() {
   const card = cardId && allCards().find((c) => c.id === cardId);
   card ? cardPage(card) : home();
   window.scrollTo(0, 0);
+  if (!routingFromRefresh) queueMicrotask(maybeFlushDeferred);
 }
-window.addEventListener("hashchange", () => data && route());
+window.addEventListener("hashchange", () => {
+  if (!data) return;
+  if (resumeDeferred && !resumeBlocked()) {
+    refreshView({ quiet: true, keepScroll: false, manual: false });
+    return;
+  }
+  route();
+});
 const go = (extra = "") => { location.hash = `t=${encodeURIComponent(token())}${extra}`; };
 
 function tile(c) {

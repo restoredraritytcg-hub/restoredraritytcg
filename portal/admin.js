@@ -3,11 +3,11 @@ import { api, DEMO, esc, $, $$, pill, STATUSES, renderReport, wireReport, thumbO
   fmtDateTime, installLightbox, installHint, toast, customerLink, progressSteps, STAGE_LABEL,
   pickedUpBox, pickedUpNote, classifyAdminAccess, renewSession, watchResume, reloadIfCodeIsStale,
   signInMessage, pageHref, isAuthError, ASSET_VERSION, compareIntakesNewestFirst,
-  sortIntakesNewestFirst } from "./common.js?v=20261201b";
-import * as U from "./scanupload.js?v=20261201b";
-import { sitePage, quotePanel, wireQuote, currentPrices, saveServicesToSheet, saveGradingToSheet } from "./site.js?v=20261201b";
-import { levelFromService } from "./psa.js?v=20261201b";
-import { gradingPanel, wireGrading, stageLabel, isGrader } from "./grading.js?v=20261201b";
+  sortIntakesNewestFirst, readEditingState, editingBlocksResume, planResumeRefresh } from "./common.js?v=20261203a";
+import * as U from "./scanupload.js?v=20261203a";
+import { sitePage, quotePanel, wireQuote, currentPrices, saveServicesToSheet, saveGradingToSheet } from "./site.js?v=20261203a";
+import { levelFromService } from "./psa.js?v=20261203a";
+import { gradingPanel, wireGrading, stageLabel, isGrader } from "./grading.js?v=20261203a";
 
 const app = $("#app");
 let S = null; // { customers, submissions, cards, scans, photos }
@@ -96,6 +96,18 @@ function wireEmailBar(s) {
 let shellBound = false;
 let signedIn = false;
 let refreshing = null;
+let resumeDeferred = false;
+let routingFromRefresh = false;
+
+function resumeBlocked() {
+  return editingBlocksResume(readEditingState(document, location.hash));
+}
+function maybeFlushDeferred() {
+  if (!resumeDeferred || refreshing || !signedIn || !S) return;
+  if (resumeBlocked()) return;
+  resumeDeferred = false;
+  refreshAll({ quiet: true, keepScroll: true, manual: false });
+}
 
 function stampNav() {
   $$("a[href]").forEach((a) => {
@@ -116,9 +128,20 @@ function bindShell() {
   installHint("RR Portal");
   $("#signout").onclick = async () => { await api.signOut(); location.reload(); };
   // Installed as a phone app there's no browser reload, so this renews the session and reloads every table.
-  $("#refresh").onclick = () => refreshAll({ quiet: false, keepScroll: false });
-  window.addEventListener("hashchange", () => { if (signedIn && S) route(); });
-  watchResume(() => refreshAll({ quiet: true, keepScroll: true }));
+  $("#refresh").onclick = () => refreshAll({ quiet: false, keepScroll: false, manual: true });
+  window.addEventListener("hashchange", () => {
+    if (!signedIn || !S) return;
+    if (resumeDeferred && !resumeBlocked()) {
+      refreshAll({ quiet: true, keepScroll: false, manual: false });
+      return;
+    }
+    route();
+  });
+  // Closing Adjust services, a modal, or a field does not change the hash.
+  // A click or blur after that is the moment a deferred resume may rebuild.
+  document.addEventListener("click", () => queueMicrotask(maybeFlushDeferred));
+  document.addEventListener("focusout", () => queueMicrotask(maybeFlushDeferred));
+  watchResume(() => refreshAll({ quiet: true, keepScroll: true, manual: false }));
 }
 
 function notAdmin(session) {
@@ -129,13 +152,16 @@ function notAdmin(session) {
   $("#so").onclick = async () => { await api.signOut(); location.reload(); };
 }
 
-async function refreshAll({ quiet = false, keepScroll = false } = {}) {
+async function refreshAll({ quiet = false, keepScroll = false, manual = false } = {}) {
   if (refreshing) return refreshing;
   const b = $("#refresh");
   const job = (async () => {
     if (b) { b.disabled = true; b.textContent = "Refreshing…"; }
     try {
-      if (await reloadIfCodeIsStale()) return;
+      const plan = planResumeRefresh({ manual, blocked: !manual && resumeBlocked() });
+      // A newer rr-asset navigates the whole page. Never do that over an open form;
+      // the next resume once the form is gone, or a tap on Refresh, will.
+      if (plan.stale && await reloadIfCodeIsStale()) return;
       let session = null, sessionError = null;
       try { session = await renewSession(); }
       catch (err) { sessionError = err; }
@@ -161,9 +187,16 @@ async function refreshAll({ quiet = false, keepScroll = false } = {}) {
       signedIn = true;
       $("#topbar").hidden = false;
       bindShell();
+      if (!plan.render) {
+        resumeDeferred = true;
+        return;
+      }
+      resumeDeferred = false;
       await reload();
       const y = keepScroll ? window.scrollY : 0;
-      route();
+      routingFromRefresh = true;
+      try { route(); }
+      finally { routingFromRefresh = false; }
       if (keepScroll) window.scrollTo(0, y);
       syncHoldingCards();
       if (!quiet) toast("Up to date.");
@@ -184,8 +217,8 @@ async function refreshAll({ quiet = false, keepScroll = false } = {}) {
 }
 
 async function start() {
-  if (DEMO) await import("./demo/demo-data.js?v=20261201b").catch(() => {});
-  await refreshAll({ quiet: true, keepScroll: false });
+  if (DEMO) await import("./demo/demo-data.js?v=20261203a").catch(() => {});
+  await refreshAll({ quiet: true, keepScroll: false, manual: true });
 }
 
 function loginPage(initialError = "") {
@@ -282,6 +315,7 @@ function route() {
   const pages = { "": dashboard, cards: allCards, customers, customer, submission, card, new: newSubmission,
     site: (tab) => sitePage(app, tab) };
   (pages[page] || dashboard)(decodeURIComponent(id || ""));
+  if (!routingFromRefresh) queueMicrotask(maybeFlushDeferred);
 }
 const go = (h) => { if (location.hash === h) route(); else location.hash = h; };
 
