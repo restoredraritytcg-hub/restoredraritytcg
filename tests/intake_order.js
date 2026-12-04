@@ -56,7 +56,7 @@ vm.runInNewContext(src + `\n;Object.assign(__out, {
   INTAKE_PAGE_ORDER, fetchAll, demoApi
 });`, { ...sandbox, __out: C });
 
-check("asset version is 20261201b", C.ASSET_VERSION === "20261201b");
+check("asset version is 20261203a", C.ASSET_VERSION === "20261203a");
 
 const sameInstantA = { id: "id-b", code: "RR-2000", created_at: "2026-11-20T00:00:00Z" };
 const sameInstantB = { id: "id-c", code: "RR-2001", created_at: "2026-11-20T00:00:00.000Z" };
