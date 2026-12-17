@@ -220,6 +220,16 @@ button:disabled, .btn:disabled { opacity: 0.6; cursor: not-allowed; }
   font-size: 16px;
 }
 
+.cw-banner {
+  margin: 0 0 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-panel);
+}
+.cw-promoted { margin: 0 0 6px; color: var(--yellow); font-weight: 600; }
+.cw-draft { margin: 0 0 16px; color: var(--yellow); font-weight: 600; }
+
 @media (max-width: 700px) {
   .cw-app h1 { font-size: 26px; }
   .cw-actions .btn, .cw-addon .btn { width: 100%; text-align: center; }

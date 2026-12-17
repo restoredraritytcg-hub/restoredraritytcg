@@ -5,7 +5,7 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   root.RRCardWatchPublic = api;
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
-  const PUBLIC_KEYS = ['id', 'card_name', 'set_name', 'card_number', 'form', 'city', 'zip', 'posted_on'];
+  const PUBLIC_KEYS = ['id', 'card_name', 'set_name', 'card_number', 'form', 'city', 'zip', 'posted_on', 'promoted'];
   const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
   function esc(value) {
@@ -42,7 +42,8 @@
       form: form,
       city: String(src.city || '').trim(),
       zip: digits(src.zip),
-      posted_on: formatPosted(src.posted_on) ? String(src.posted_on).slice(0, 10) : ''
+      posted_on: formatPosted(src.posted_on) ? String(src.posted_on).slice(0, 10) : '',
+      promoted: src.promoted === true || src.priority === true || src.nationwide === true
     };
   }
 
@@ -62,9 +63,11 @@
       : esc(card.card_name);
     return '<article class="cw-post">' +
       '<h2>' + title + '</h2>' +
+      (card.promoted ? '<p class="cw-promoted">Promoted</p>' : '') +
       (line ? '<p class="cw-card-line">' + esc(line) + '</p>' : '') +
       '<p class="cw-place">' + esc(card.city) + ' · ' + esc(card.zip) + '</p>' +
       '<p class="cw-date"><time datetime="' + esc(card.posted_on) + '">' + esc(when) + '</time></p>' +
+      (card.id ? '<p><button type="button" data-report="' + esc(card.id) + '">Report this listing</button></p>' : '') +
       '</article>';
   }
 

@@ -131,6 +131,7 @@
       ? '<button type="button" class="btn btn-outline" id="cw-signout">Sign out</button>'
       : '<a href="#/signin">Sign in</a><a class="btn btn-primary" href="#/register">Register</a>';
     return '<p class="cw-sponsor">Run and sponsored by <a href="/">Restored Rarity TCG</a></p>' +
+      '<p class="cw-banner"><strong>Listings are posted by users and are not verified.</strong> Restored Rarity does not investigate reports or confirm ownership or theft, and does not promise that any card will be found or recovered. Card Watch is not law enforcement. If a card was stolen, report it to your local police. <a href="/card-watch/disclaimer/">Full disclaimer</a></p>' +
       '<div class="cw-bar"><nav class="cw-subnav" aria-label="Card Watch">' + links + '</nav><div class="cw-account">' + account + '</div></div>' +
       inner;
   }
@@ -148,10 +149,30 @@
   }
 
   function enableCheckout() {
+    const box = document.getElementById('cw-consent');
     root.querySelectorAll('[data-buy]').forEach(function (btn) {
-      btn.disabled = false;
-      btn.textContent = btn.getAttribute('data-buy') === 'membership' ? 'Continue to payment' : 'Buy';
+      if (btn.getAttribute('data-buy') === 'membership') {
+        btn.disabled = !(checkoutReady && box && box.checked);
+        btn.textContent = checkoutReady ? 'Continue to payment' : 'Coming soon';
+        return;
+      }
+      if (checkoutReady) {
+        btn.disabled = false;
+        btn.textContent = 'Buy';
+      }
     });
+  }
+
+  function consentBlock() {
+    return '<section class="cw-block" id="cw-consent-block">' +
+      '<h2>Before you pay</h2>' +
+      '<p><strong>Card Watch membership: $9.99 per month, billed monthly.</strong> Your membership renews automatically every month at $9.99 (plus any applicable tax) until you cancel. You can cancel anytime online in your account under [Membership → Cancel], or by emailing [contact email]. If you cancel, your membership stays active until the end of the month you already paid for, and you won\'t be charged again. [Refund choice: see below.] By checking the box, you agree to these automatic renewal terms and to the Card Watch Terms.</p>' +
+      '<p><label><input type="checkbox" id="cw-consent"> I agree that my Card Watch membership costs $9.99 per month and <strong>renews automatically each month until I cancel</strong>, and I agree to the <a href="/card-watch/terms/">Card Watch Terms</a> and <a href="/card-watch/membership/">Membership and Add-On Terms</a>.</label></p>' +
+      '<p><a href="/card-watch/privacy/">Card Watch Privacy Notice</a></p>' +
+      '<div class="cw-actions"><button type="button" class="btn btn-primary" data-buy="membership" disabled>Coming soon</button>' +
+      '<button type="button" class="btn btn-outline" id="cw-portal">Manage or cancel membership</button></div>' +
+      '<p id="pay-note" class="cw-error" role="alert" hidden></p>' +
+      '</section>';
   }
 
   function money(amount) {
@@ -269,6 +290,7 @@
     if (name === 'alerts') return renderAlerts();
     if (name === 'profile') return renderProfile();
     if (name === 'review') return renderReview();
+    if (name === 'report') return renderReport(here.params.get('id'));
     if (name === 'posting') return renderPosting(here.parts[1]);
     if (name === 'legal') return renderLegal();
     paint(shell('', '<h1>That page is not part of Card Watch</h1><p class="cw-lede"><a href="#/">Back to Card Watch</a></p>'));
@@ -336,9 +358,7 @@
   function legalHtml() {
     return '<section class="cw-legal" id="legal">' +
       '<h2>Terms, disclaimer, and privacy</h2>' +
-      '<h3>Terms</h3><p>Browsing is free. Registration is ' + PRICE + ' ' + PERIOD + '.</p>' +
-      '<h3>Disclaimer</h3><p>Card Watch is a place to browse and post cards. A result is not guaranteed.</p>' +
-      '<h3>Privacy</h3><p>Public postings are limited to the card, the city and ZIP, and the date. Emails, phone numbers, and street addresses are not shown there. The site privacy page is <a href="/privacy/">separate</a>.</p>' +
+      '<p><a href="/card-watch/terms/">Card Watch Terms</a> · <a href="/card-watch/disclaimer/">Disclaimer</a> · <a href="/card-watch/privacy/">Privacy</a> · <a href="/card-watch/membership/">Membership and add-ons</a> · <a href="/card-watch/disputes/">Disputes</a> · <a href="/card-watch/referrals/">Referral credits</a></p>' +
       '</section>';
   }
 
@@ -442,6 +462,7 @@
         (reg.error ? '<p class="cw-error" role="alert">' + PUB.esc(reg.error) + '</p>' : '') +
         '<div class="cw-actions"><button class="btn btn-primary" type="button" id="cw-create"' + (reg.busy ? ' disabled' : '') + '>Create account</button><button class="btn btn-outline" type="button" id="cw-back">Back</button></div>' +
         '<p>Your account is created right away. A new post stays hidden until it is approved.</p>' +
+        '<p><a href="/card-watch/terms/">Card Watch Terms</a> · <a href="/card-watch/privacy/">Privacy</a> · <a href="/card-watch/membership/">Membership and add-ons</a></p>' +
         '</section>'));
       return;
     }
@@ -465,6 +486,7 @@
       (reg.error ? '<p class="cw-error" role="alert">' + PUB.esc(reg.error) + '</p>' : '') +
       '<div class="cw-actions"><button class="btn btn-primary" type="submit">Review registration</button></div>' +
       '<p>Next is not a checkout. Already registered? <a href="#/signin">Sign in</a></p>' +
+      '<p><a href="/card-watch/terms/">Card Watch Terms</a> · <a href="/card-watch/privacy/">Privacy</a> · <a href="/card-watch/membership/">Membership and add-ons</a> · <a href="/card-watch/referrals/">Referral credits</a></p>' +
       '</form>' + legalHtml()));
   }
 
@@ -510,7 +532,8 @@
       '<form class="cw-panel" id="post-form">' +
       '<p class="cw-kicker">Post</p><h1>Post a card</h1>' +
       '<p class="cw-lede">The public list keeps the card, the city and ZIP, and the date. A cert number stays on your account.</p>' +
-      '<p>A new post stays hidden until it is approved. You can post while payment is pending.</p>' +
+      '<p>Do not name, identify, or accuse any person, seller, shop, or business.</p>' +
+      '<p>A new post stays hidden until it is approved. A post is not shown publicly while membership payment is pending.</p>' +
       field('Card name', 'post-name', 'text', '', 'off') +
       '<div class="row2">' + field('Set', 'post-set', 'text', '', 'off', true) + field('Number', 'post-number', 'text', '', 'off', true) + '</div>' +
       '<fieldset class="field"><legend>Form</legend><div class="cw-choice">' +
@@ -609,7 +632,7 @@
 
   async function renderProfile() {
     if (!session) {
-      paint(shell('profile', '<h1>Members</h1><p class="cw-lede"><a href="#/signin">Sign in</a> or <a href="#/register">register</a> to open a profile.</p>' + creditsHtml(null) + perkHtml(false)));
+      paint(shell('profile', '<h1>Members</h1><p class="cw-lede"><a href="#/signin">Sign in</a> or <a href="#/register">register</a> to open a profile.</p>' + consentBlock() + creditsHtml(null) + perkHtml(false)));
       return;
     }
     paint(shell('profile', '<h1>Your profile</h1><p class="cw-loading">Loading your profile…</p>'));
@@ -662,7 +685,8 @@
     } catch (e) { creditBalance = null; }
     paint(shell('profile',
       '<p class="cw-kicker">Members</p><h1>' + PUB.esc(member.display_name) + '</h1>' +
-      '<section class="cw-pay"><p class="cw-kicker">Payment</p><p>Status: <strong>' + PUB.esc(member.payment_status) + '</strong></p><p>The membership price is ' + PRICE + ' ' + PERIOD + '.</p><button type="button" class="btn btn-primary" data-buy="membership" disabled>Coming soon</button></section>' +
+      '<section class="cw-pay"><p class="cw-kicker">Payment</p><p>Status: <strong>' + PUB.esc(member.payment_status) + '</strong></p><p>The membership price is ' + PRICE + ' ' + PERIOD + '.</p></section>' +
+      consentBlock() +
       creditsHtml(creditBalance) +
       '<form class="cw-panel" id="profile-form">' +
       '<h2>Profile</h2>' +
@@ -711,7 +735,7 @@
     }
     const body = rows.map(function (post) {
       const id = PUB.esc(post.id);
-      return '<tr><td>' + PUB.esc(post.card_name) + (post.set_name ? ' · ' + PUB.esc(post.set_name) : '') +
+      return '<tr><td>' + PUB.esc(post.card_name) + (post.flagged ? ' · Flagged for review' : '') + (post.set_name ? ' · ' + PUB.esc(post.set_name) : '') +
         (post.card_number ? ' ' + PUB.esc(post.card_number) : '') + ' · ' + PUB.esc(post.form) + '</td>' +
         '<td>' + PUB.esc(post.city) + ' ' + PUB.esc(post.zip) + '</td>' +
         '<td>' + PUB.esc(centralDate(post.created_at)) + '</td>' +
@@ -725,7 +749,7 @@
     const intro = '<p class="cw-kicker">Review</p><h1>Post review</h1>' +
       '<p class="cw-lede">New posts stay hidden until an admin approves them.</p>';
     if (!session) {
-      paint(shell('review', intro + '<p><a href="#/signin">Sign in</a> with a Restored Rarity admin account to approve or reject posts.</p>' + reviewTable([])));
+      paint(shell('review', intro + '<h2>Reports</h2>' + reportTable([]) + '<p><a href="#/signin">Sign in</a> with a Restored Rarity admin account to approve or reject posts.</p>' + reviewTable([])));
       return;
     }
     paint(shell('review', intro + '<p class="cw-loading">Loading the queue…</p>'));
@@ -734,15 +758,55 @@
       admin = await request('/rest/v1/rpc/is_admin', { method: 'POST', auth: true, body: {} }) === true;
     } catch (e) { admin = false; }
     if (!admin) {
-      paint(shell('review', intro + '<p>This queue is for Restored Rarity admins.</p>' + reviewTable([])));
+      paint(shell('review', intro + '<h2>Reports</h2>' + reportTable([]) + '<p>This queue is for Restored Rarity admins.</p>' + reviewTable([])));
       return;
     }
     try {
-      const rows = await request('/rest/v1/card_watch_postings?status=eq.pending&select=id,card_name,set_name,card_number,form,city,zip,created_at&order=created_at.asc', { auth: true });
-      paint(shell('review', intro + '<p id="review-error" class="cw-error" role="alert" hidden></p>' + reviewTable(Array.isArray(rows) ? rows : [])));
+      const rows = await request('/rest/v1/card_watch_postings?status=eq.pending&select=id,card_name,set_name,card_number,form,city,zip,flagged,created_at&order=created_at.asc', { auth: true });
+      const held = await request('/rest/v1/card_watch_postings?report_hold=eq.true&select=id,card_name,city,zip&order=created_at.asc', { auth: true });
+      paint(shell('review', intro + '<h2>Reports</h2><p id="review-error" class="cw-error" role="alert" hidden></p>' + reportTable(Array.isArray(held) ? held : []) + reviewTable(Array.isArray(rows) ? rows : [])));
     } catch (error) {
       paint(shell('review', intro + loadError(error)));
     }
+  }
+
+  function reportTable(rows) {
+    const head = '<table class="cw-review"><thead><tr><th>Listing</th><th>Place</th><th>Restore</th><th>Remove</th></tr></thead>';
+    if (!rows || !rows.length) {
+      return head + '<tbody><tr><td colspan="4">No reports are waiting.</td></tr></tbody></table>';
+    }
+    return head + '<tbody>' + rows.map(function (post) {
+      const id = PUB.esc(post.id);
+      return '<tr><td>' + PUB.esc(post.card_name) + '</td><td>' + PUB.esc(post.city) + ' ' + PUB.esc(post.zip) + '</td>' +
+        '<td><button type="button" class="btn btn-outline" data-restore="' + id + '">Restore</button></td>' +
+        '<td><button type="button" class="btn btn-outline" data-remove="' + id + '">Remove</button></td></tr>';
+    }).join('') + '</tbody></table>';
+  }
+
+  function renderReport(id) {
+    const safe = PUB.safeId(id || '');
+    paint(shell('',
+      '<form class="cw-panel" id="report-form">' +
+      '<h1>Report this listing</h1>' +
+      '<p>Use this form if you think a listing is wrong, for example: you lawfully own the card; the card was lost, sold, or recovered; the listing describes the wrong card; or the listing breaks our rules.</p>' +
+      '<p>Listing: <strong id="report-listing">' + (safe || 'Open this form from a listing.') + '</strong></p>' +
+      '<input type="hidden" id="report-id" value="' + PUB.esc(safe) + '">' +
+      '<div class="field"><label for="report-name">Your name</label><input id="report-name" autocomplete="name"></div>' +
+      '<div class="field"><label for="report-email">Your email</label><input id="report-email" type="email" autocomplete="email"></div>' +
+      '<fieldset class="field"><legend>Why are you reporting it?</legend><div class="cw-choice">' +
+      '<label class="delivery-option"><input type="radio" name="report-reason" value="I lawfully own this card"><span>I lawfully own this card</span></label>' +
+      '<label class="delivery-option"><input type="radio" name="report-reason" value="The card was recovered, sold, or not stolen"><span>The card was recovered, sold, or not stolen</span></label>' +
+      '<label class="delivery-option"><input type="radio" name="report-reason" value="The listing names or identifies a person or business"><span>The listing names or identifies a person or business</span></label>' +
+      '<label class="delivery-option"><input type="radio" name="report-reason" value="The listing shows personal information"><span>The listing shows personal information</span></label>' +
+      '<label class="delivery-option"><input type="radio" name="report-reason" value="Other"><span>Other</span></label>' +
+      '</div></fieldset>' +
+      '<div class="field"><label for="report-note">Explain</label><textarea id="report-note" maxlength="2000"></textarea></div>' +
+      '<p><label><input type="checkbox" id="report-true"> I confirm that what I say here is true to the best of my knowledge.</label></p>' +
+      '<p id="report-error" class="cw-error" role="alert" hidden></p>' +
+      '<div class="cw-actions"><button class="btn btn-primary" type="submit">Send report</button></div>' +
+      '<p>We may contact you and the person who posted the listing. We share dispute information with law enforcement only on a valid legal request or as the law requires.</p>' +
+      '<p><a href="/card-watch/disputes/">Disputed and false reports</a></p>' +
+      '</form>'));
   }
 
   async function renderPosting(id) {
@@ -940,6 +1004,32 @@
       }
       return;
     }
+    if (form.id === 'report-form') {
+      event.preventDefault();
+      const id = valueOf('report-id');
+      const note = valueOf('report-note').trim();
+      const agreed = document.getElementById('report-true') && document.getElementById('report-true').checked;
+      if (!PUB.safeId(id)) return show('report-error', 'Open this form from a listing.');
+      if (note.length < 2) return show('report-error', 'Tell us why you are reporting this listing.');
+      if (!agreed) return show('report-error', 'Confirm that what you say here is true.');
+      show('report-error', '');
+      try {
+        await request('/rest/v1/rpc/card_watch_report_listing', {
+          method: 'POST',
+          body: {
+            p_id: id,
+            p_name: valueOf('report-name').trim(),
+            p_email: valueOf('report-email').trim(),
+            p_reason: checked('report-reason'),
+            p_explanation: note
+          }
+        });
+        location.hash = '#/browse';
+      } catch (error) {
+        show('report-error', error.message);
+      }
+      return;
+    }
     if (form.id === 'post-form') {
       event.preventDefault();
       show('post-error', '');
@@ -1076,6 +1166,32 @@
       }
       return;
     }
+    const reportId = target.getAttribute('data-report');
+    if (reportId) {
+      location.hash = '#/report?id=' + reportId;
+      return;
+    }
+    if (target.id === 'cw-portal') {
+      openPortal();
+      return;
+    }
+    const restoreId = target.getAttribute('data-restore');
+    const removeId = target.getAttribute('data-remove');
+    if ((restoreId || removeId) && session) {
+      const id = restoreId || removeId;
+      try {
+        await request('/rest/v1/card_watch_postings?id=eq.' + id, {
+          method: 'PATCH',
+          auth: true,
+          headers: { Prefer: 'return=minimal' },
+          body: restoreId ? { report_hold: false, status: 'approved' } : { report_hold: false, status: 'rejected' }
+        });
+        renderReview();
+      } catch (error) {
+        show('review-error', error.message);
+      }
+      return;
+    }
     const buy = target.getAttribute('data-buy');
     if (buy) {
       startBuy(target, buy);
@@ -1099,7 +1215,33 @@
     }
   }
 
+  async function openPortal() {
+    if (!session) { location.hash = '#/signin'; return; }
+    try {
+      await refreshIfNeeded();
+      const res = await fetch(base() + '/functions/v1/card-watch-portal', {
+        method: 'POST',
+        headers: {
+          apikey: CFG.supabaseAnonKey,
+          Authorization: 'Bearer ' + session.access_token,
+          'Content-Type': 'application/json'
+        },
+        body: '{}'
+      });
+      const data = await res.json().catch(function () { return {}; });
+      if (res.status === 503) {
+        show('pay-note', 'Membership management is not available yet.');
+        return;
+      }
+      if (!res.ok) throw new Error(data.error || 'Membership management could not be opened.');
+      if (data.url) location.href = data.url;
+    } catch (error) {
+      show('pay-note', error.message);
+    }
+  }
+
   function onAddonChange(event) {
+    if (event.target && event.target.id === 'cw-consent') enableCheckout();
     const picker = event.target.closest && event.target.closest('[data-addon]');
     if (picker) updateAddon(picker);
   }
@@ -1149,7 +1291,10 @@
       if (kind !== 'membership' && !postingId && document.getElementById('post-form')) {
         postingId = await savePostFromForm();
       }
-      if (kind !== 'membership' && !postingId) {
+      if (kind === 'membership' && !(document.getElementById('cw-consent') && document.getElementById('cw-consent').checked)) {
+      return;
+    }
+    if (kind !== 'membership' && !postingId) {
         show('buy-note', 'Save a posting first. You can buy an add-on from that card.');
         return;
       }
@@ -1162,7 +1307,7 @@
           'Content-Type': 'application/json'
         },
         body: JSON.stringify(kind === 'membership'
-          ? { kind: 'membership' }
+          ? { kind: 'membership', consent: true, terms_version: '2026-12-17-draft' }
           : { kind: 'addon', addon: kind, days: days, posting_id: postingId })
       });
       const data = await res.json().catch(function () { return {}; });

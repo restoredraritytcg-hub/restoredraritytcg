@@ -47,6 +47,8 @@ assert.ok(html.includes('Example Card'));
 assert.ok(html.includes('Conroe'));
 assert.ok(html.includes('77301'));
 assert.ok(html.includes('17 Dec 2026'));
+assert.ok(html.includes('Promoted'));
+assert.ok(html.includes('Report this listing'));
 assert.ok(html.includes('Slab'));
 assert.ok(html.includes('#/posting/11111111-1111-4111-8111-111111111111'));
 assert.strictEqual(pub.listingHtml({ card_name: '<script>', city: 'A&B', zip: '1', posted_on: '2026-01-02' }).includes('<script>'), false);
@@ -83,7 +85,11 @@ assert.ok(sql.includes("new.payment_status := 'pending'"));
 assert.strictEqual(read('supabase/RUN-NEXT-in-Supabase.sql').includes('card_watch_members'), false);
 assert.ok(read('supabase/schema.sql').includes('card_watch_members'));
 
-for (const banned of [/\bstolen\b/i, /\btheft\b/i, /\bPBG\b/, /Gem Mint/i, /\brecover/i, /\bDemo\b/, /\bsample\b/i]) {
+const surfaces = ['card-watch/index.html', 'card-watch/public-list.js'].map(read).join('\n');
+for (const banned of [/\bstolen\b/i, /\btheft\b/i, /\brecover/i]) {
+  assert.strictEqual(banned.test(surfaces), false, banned);
+}
+for (const banned of [/\bPBG\b/, /Gem Mint/i, /\bDemo\b/, /\bsample\b/i]) {
   assert.strictEqual(banned.test(page), false, banned);
 }
 assert.ok(page.includes('$9.99'));
@@ -143,10 +149,15 @@ const markers = [
   /\bFIXME\b/
 ];
 for (const rel of ['card-watch/index.html', 'card-watch/app.js', 'card-watch/public-list.js', 'card-watch/card-watch.css', 'index.html']) {
-  const visible = visibleText(rel);
+  const visible = visibleText(rel).split('Draft - not yet in effect').join('');
   for (const marker of markers) {
     assert.strictEqual(marker.test(visible), false, rel + ' shows ' + marker);
   }
+}
+for (const rel of ['card-watch/terms/index.html', 'card-watch/privacy/index.html', 'card-watch/membership/index.html', 'card-watch/disputes/index.html', 'card-watch/referrals/index.html', 'card-watch/disclaimer/index.html']) {
+  const html = read(rel);
+  assert.ok(html.includes('Draft - not yet in effect'), rel);
+  assert.strictEqual(/confirmed by Scott/i.test(html), false, rel);
 }
 assert.strictEqual(/confirmed by Scott/i.test(jsStrings('// confirmed by Scott Dec 17, 2026\nconst x = 1;').join('\n')), false);
 assert.ok(/confirmed by Scott/i.test(jsStrings('const x = "confirmed by Scott";').join('\n')));

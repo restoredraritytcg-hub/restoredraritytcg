@@ -81,6 +81,21 @@ end $$;
 
 reset role;
 select set_config('request.jwt.claims', '', true);
+update public.card_watch_members set payment_status = 'pending'
+  where user_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+update public.card_watch_postings set status = 'approved'
+  where user_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+do $$
+begin
+  if exists (
+    select 1 from public.card_watch_postings
+    where user_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' and status = 'approved'
+  ) then
+    raise exception 'an unpaid membership was made public';
+  end if;
+end $$;
+update public.card_watch_members set payment_status = 'active'
+  where user_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 update public.card_watch_postings set status = 'approved';
 update public.card_watch_postings set priority = true where card_name = 'Example Card';
 update public.card_watch_postings set nationwide = true where card_name = 'Other Card';
@@ -91,7 +106,7 @@ begin
   select string_agg(column_name, ',' order by ordinal_position) into cols
   from information_schema.columns
   where table_schema = 'public' and table_name = 'card_watch_public_postings';
-  if cols <> 'id,card_name,set_name,card_number,form,city,zip,posted_on' then
+  if cols <> 'id,card_name,set_name,card_number,form,city,zip,posted_on,promoted' then
     raise exception 'public view columns: %', cols;
   end if;
 end $$;
@@ -186,6 +201,8 @@ end $$;
 
 -- Member discount on a submission. Skipped when this file is run without the portal schema.
 select set_config('request.jwt.claims', '', true);
+update public.card_watch_members set payment_status = 'pending'
+  where user_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 set local role anon;
 do $$
 begin
@@ -301,6 +318,38 @@ begin
   end if;
   if public.card_watch_credit_balance('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa') <> 0 then
     raise exception 'uncapped credit was not consumed';
+  end if;
+end $$;
+
+do $$
+declare
+  v_id uuid;
+  n int;
+begin
+  select id into v_id from public.card_watch_postings where card_name = 'Example Card';
+  update public.card_watch_postings set card_name = 'Stolen Example' where id = v_id;
+  if not (select flagged from public.card_watch_postings where id = v_id) then
+    raise exception 'accusation was not flagged';
+  end if;
+  update public.card_watch_postings set card_name = 'Example Card' where id = v_id;
+  perform public.card_watch_report_listing(v_id, 'Pat', 'pat@example.com', 'other', 'This listing is wrong');
+  if not (select report_hold from public.card_watch_postings where id = v_id) then
+    raise exception 'report did not hide the listing';
+  end if;
+  select count(*) into n from public.card_watch_browse('nationwide', null, 'all', null, v_id);
+  if n <> 0 then raise exception 'a reported listing stayed public'; end if;
+end $$;
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"}', true);
+do $$
+begin
+  insert into public.card_watch_consents (user_id, consent_type, terms_version, disclosure)
+  values ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', 'membership', 'v', 'text');
+  raise exception 'a member inserted a consent row';
+exception when others then
+  if sqlerrm not like '%row-level security%' and sqlerrm not like '%permission denied%' then
+    raise;
   end if;
 end $$;
 

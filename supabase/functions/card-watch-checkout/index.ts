@@ -6,8 +6,11 @@ import {
   checkoutConfigured,
   encodeStripeForm,
   integrationId,
+  membershipConsentOk,
   membershipSessionBody,
-  STRIPE_API_VERSION
+  MEMBERSHIP_DISCLOSURE,
+  STRIPE_API_VERSION,
+  TERMS_VERSION
 } from '../_shared/card-watch-stripe.mjs';
 
 function json(body: unknown, status = 200) {
@@ -73,6 +76,27 @@ Deno.serve(async (req) => {
   try {
     let sessionBody;
     if (input.kind === 'membership') {
+      if (!membershipConsentOk(input) || !env.SUPABASE_SERVICE_ROLE_KEY) {
+        return json({ error: input && input.consent === true ? 'not_configured' : 'consent' }, input && input.consent === true ? 503 : 400);
+      }
+      const saved = await fetch(env.SUPABASE_URL + '/rest/v1/card_watch_consents', {
+        method: 'POST',
+        headers: {
+          apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+          Authorization: 'Bearer ' + env.SUPABASE_SERVICE_ROLE_KEY,
+          'Content-Type': 'application/json',
+          Prefer: 'return=minimal'
+        },
+        body: JSON.stringify({
+          user_id: user.id,
+          consent_type: 'membership',
+          terms_version: TERMS_VERSION,
+          disclosure: MEMBERSHIP_DISCLOSURE,
+          ip: req.headers.get('x-forwarded-for') || req.headers.get('cf-connecting-ip') || '',
+          user_agent: req.headers.get('user-agent') || ''
+        })
+      });
+      if (!saved.ok) return json({ error: 'consent' }, 502);
       sessionBody = membershipSessionBody({
         env,
         userId: user.id,

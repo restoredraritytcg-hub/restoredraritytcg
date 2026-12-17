@@ -9,7 +9,10 @@ import {
   applyStripeEvent,
   checkoutConfigured,
   encodeStripeForm,
+  membershipConsentOk,
   membershipSessionBody,
+  portalSessionBody,
+  TERMS_VERSION,
   verifyStripeSignature
 } from '../supabase/functions/_shared/card-watch-stripe.mjs';
 
@@ -211,7 +214,14 @@ assert.ok(adds.state.posts[0].nationwideUntil > Date.now());
 
 const checkoutSrc = read('supabase/functions/card-watch-checkout/index.ts');
 const webhookSrc = read('supabase/functions/card-watch-webhook/index.ts');
+assert.strictEqual(membershipConsentOk({ consent: false, terms_version: TERMS_VERSION }), false);
+assert.strictEqual(membershipConsentOk({ consent: true, terms_version: 'other' }), false);
+assert.strictEqual(membershipConsentOk({ consent: true, terms_version: TERMS_VERSION }), true);
+assert.strictEqual(portalSessionBody('cus_1', {}).customer, 'cus_1');
+assert.ok(portalSessionBody('cus_1', {}).return_url.endsWith('/card-watch/#/profile'));
 assert.strictEqual(checkoutSrc.includes('payment_status'), false);
+assert.ok(checkoutSrc.includes('membershipConsentOk'));
+assert.ok(read('supabase/functions/card-watch-portal/index.ts').includes('not_configured'));
 assert.ok(webhookSrc.includes('not_configured'));
 assert.ok(checkoutSrc.includes('not_configured'));
 assert.strictEqual(read('supabase/functions/_shared/card-watch-stripe.mjs').includes('sk_test_'), false);

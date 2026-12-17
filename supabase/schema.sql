@@ -1138,6 +1138,8 @@ create table if not exists public.card_watch_postings (
   nationwide    boolean not null default false,
   priority_until   timestamptz,
   nationwide_until timestamptz,
+  flagged          boolean not null default false,
+  report_hold      boolean not null default false,
   -- confirmed by Scott Dec 17, 2026. Hidden until an admin approves the post.
   status        text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
   reject_reason text not null default '',
@@ -1152,6 +1154,8 @@ alter table public.card_watch_postings add column if not exists status text not 
 alter table public.card_watch_postings add column if not exists reject_reason text not null default '';
 alter table public.card_watch_postings add column if not exists priority_until timestamptz;
 alter table public.card_watch_postings add column if not exists nationwide_until timestamptz;
+alter table public.card_watch_postings add column if not exists flagged boolean not null default false;
+alter table public.card_watch_postings add column if not exists report_hold boolean not null default false;
 alter table public.card_watch_members add column if not exists stripe_customer_id text;
 alter table public.card_watch_members add column if not exists stripe_subscription_id text;
 alter table public.card_watch_postings drop constraint if exists card_watch_postings_status_check;
@@ -1280,9 +1284,21 @@ begin
   return new;
 end $$;
 
+-- Obvious accusations stay in review. This is a keyword check, not a judgment.
+create or replace function public.card_watch_accusation(p text)
+returns boolean
+language sql
+immutable
+set search_path = public
+as $$
+  select coalesce(p, '') ~* '(stolen|theft|thief|thieves|suspect|accused|accusation|scammer|fraud|robber)';
+$$;
+revoke all on function public.card_watch_accusation(text) from public, anon, authenticated;
+
 create or replace function public.card_watch_touch_posting()
 returns trigger
 language plpgsql
+security definer
 set search_path = public
 as $$
 begin
@@ -1313,6 +1329,22 @@ begin
       new.priority_until := old.priority_until;
       new.nationwide_until := old.nationwide_until;
     end if;
+  end if;
+  if current_setting('card_watch.report', true) = 'hide' then
+    new.report_hold := true;
+  elsif tg_op = 'UPDATE' and (select auth.uid()) is not null and not public.is_admin() then
+    new.report_hold := old.report_hold;
+  end if;
+  new.flagged := public.card_watch_accusation(concat_ws(' ', new.card_name, new.set_name, new.card_number, new.city, new.cert_no));
+  if new.flagged and (select auth.uid()) is not null and not public.is_admin() then
+    new.status := 'pending';
+  end if;
+  -- confirmed by Scott Dec 17, 2026. A post cannot be public while membership payment is pending.
+  if new.status = 'approved' and not exists (
+    select 1 from public.card_watch_members m
+    where m.user_id = new.user_id and m.payment_status = 'active'
+  ) then
+    new.status := 'pending';
   end if;
   if new.status not in ('pending', 'approved', 'rejected') then
     new.status := 'pending';
@@ -1397,7 +1429,8 @@ returns table (
   form text,
   city text,
   zip text,
-  posted_on date
+  posted_on date,
+  promoted boolean
 )
 language sql
 stable
@@ -1412,7 +1445,11 @@ as $$
     p.form,
     p.city,
     p.zip,
-    (p.created_at at time zone 'America/Chicago')::date as posted_on
+    (p.created_at at time zone 'America/Chicago')::date as posted_on,
+    (
+      coalesce(p.priority_until, case when p.priority then 'infinity'::timestamptz end) > now()
+      or coalesce(p.nationwide_until, case when p.nationwide then 'infinity'::timestamptz end) > now()
+    ) as promoted
   from public.card_watch_postings p
   where coalesce(p_scope, 'nationwide') in ('nationwide', 'zip', 'zip3')
     and coalesce(p_form, 'all') in ('all', 'raw', 'slab')
@@ -1423,6 +1460,11 @@ as $$
       or (p_scope = 'zip3' and p_zip ~ '^[0-9]{5}$' and left(p.zip, 3) = left(p_zip, 3))
     )
     and p.status = 'approved'
+    and not p.report_hold
+    and exists (
+      select 1 from public.card_watch_members m
+      where m.user_id = p.user_id and m.payment_status = 'active'
+    )
     and (coalesce(p_form, 'all') = 'all' or p.form = p_form)
     and (
       coalesce(btrim(p_query), '') = ''
@@ -1448,7 +1490,8 @@ returns table (
   form text,
   city text,
   zip text,
-  posted_on date
+  posted_on date,
+  promoted boolean
 )
 language sql
 stable
@@ -1464,10 +1507,19 @@ as $$
     p.form,
     p.city,
     p.zip,
-    (p.created_at at time zone 'America/Chicago')::date as posted_on
+    (p.created_at at time zone 'America/Chicago')::date as posted_on,
+    (
+      coalesce(p.priority_until, case when p.priority then 'infinity'::timestamptz end) > now()
+      or coalesce(p.nationwide_until, case when p.nationwide then 'infinity'::timestamptz end) > now()
+    ) as promoted
   from public.card_watch_alerts a
   join public.card_watch_postings p on p.user_id <> a.user_id
   where p.status = 'approved'
+    and not p.report_hold
+    and exists (
+      select 1 from public.card_watch_members m
+      where m.user_id = p.user_id and m.payment_status = 'active'
+    )
     and (select auth.uid()) is not null
     and a.user_id = (select auth.uid())
     and (
@@ -1499,9 +1551,18 @@ select
   form,
   city,
   zip,
-  (created_at at time zone 'America/Chicago')::date as posted_on
-from public.card_watch_postings
-where status = 'approved';
+  (created_at at time zone 'America/Chicago')::date as posted_on,
+  (
+    coalesce(priority_until, case when priority then 'infinity'::timestamptz end) > now()
+    or coalesce(nationwide_until, case when nationwide then 'infinity'::timestamptz end) > now()
+  ) as promoted
+from public.card_watch_postings p
+where status = 'approved'
+  and not report_hold
+  and exists (
+    select 1 from public.card_watch_members m
+    where m.user_id = p.user_id and m.payment_status = 'active'
+  );
 
 revoke all on table public.card_watch_public_postings from public, anon, authenticated;
 grant select on table public.card_watch_public_postings to anon, authenticated;
@@ -2066,3 +2127,69 @@ alter table public.card_watch_stripe_events enable row level security;
 revoke all on table public.card_watch_stripe_events from public, anon, authenticated;
 comment on table public.card_watch_stripe_events is
   'Processed Stripe event ids so a webhook retry does not apply twice. confirmed by Scott Dec 17, 2026. Payments use Stripe.';
+
+-- Consent records. The checkout function inserts them with the service role.
+-- A member can read their own rows. They cannot insert or edit them.
+create table if not exists public.card_watch_consents (
+  id             uuid primary key default gen_random_uuid(),
+  user_id        uuid not null references auth.users (id) on delete cascade,
+  consent_type   text not null check (consent_type in ('membership', 'addon')),
+  terms_version  text not null,
+  disclosure     text not null,
+  ip             text,
+  user_agent     text,
+  created_at     timestamptz not null default now()
+);
+alter table public.card_watch_consents enable row level security;
+drop policy if exists card_watch_consents_select on public.card_watch_consents;
+create policy card_watch_consents_select on public.card_watch_consents
+  for select to authenticated
+  using ((select auth.uid()) = user_id);
+revoke all on table public.card_watch_consents from public, anon, authenticated;
+grant select on table public.card_watch_consents to authenticated;
+
+create table if not exists public.card_watch_reports (
+  id             uuid primary key default gen_random_uuid(),
+  posting_id     uuid not null references public.card_watch_postings (id) on delete cascade,
+  reporter_name  text not null default '',
+  reporter_email text not null default '',
+  reason         text not null default '',
+  explanation    text not null default '',
+  created_at     timestamptz not null default now()
+);
+alter table public.card_watch_reports enable row level security;
+drop policy if exists card_watch_reports_admin on public.card_watch_reports;
+create policy card_watch_reports_admin on public.card_watch_reports
+  for select to authenticated
+  using (public.is_admin());
+revoke all on table public.card_watch_reports from public, anon, authenticated;
+grant select on table public.card_watch_reports to authenticated;
+
+-- Anyone can report a listing. The listing is hidden until an admin restores or removes it.
+create or replace function public.card_watch_report_listing(
+  p_id uuid, p_name text, p_email text, p_reason text, p_explanation text
+) returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if p_id is null or not exists (select 1 from public.card_watch_postings where id = p_id) then
+    raise exception 'That listing is not on Card Watch';
+  end if;
+  if char_length(trim(coalesce(p_explanation, ''))) < 2 then
+    raise exception 'Tell us why you are reporting this listing';
+  end if;
+  insert into public.card_watch_reports (posting_id, reporter_name, reporter_email, reason, explanation)
+  values (
+    p_id,
+    left(trim(coalesce(p_name, '')), 120),
+    left(trim(coalesce(p_email, '')), 200),
+    left(trim(coalesce(p_reason, '')), 80),
+    left(trim(p_explanation), 2000)
+  );
+  perform set_config('card_watch.report', 'hide', true);
+  update public.card_watch_postings set report_hold = true where id = p_id;
+end $$;
+revoke all on function public.card_watch_report_listing(uuid, text, text, text, text) from public, anon, authenticated;
+grant execute on function public.card_watch_report_listing(uuid, text, text, text, text) to anon, authenticated;

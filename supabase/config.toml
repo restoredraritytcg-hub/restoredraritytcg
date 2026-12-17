@@ -6,3 +6,6 @@ verify_jwt = false
 
 [functions.card-watch-checkout]
 verify_jwt = false
+
+[functions.card-watch-portal]
+verify_jwt = false

@@ -740,6 +740,24 @@ arrow keys (Alt = outer marker), save, or reset to auto.
        (`card-watch-webhook` has `verify_jwt = false` because Stripe does not send a user JWT).
     5. Run `supabase/2026-12-17_card_watch.sql` before relying on the webhook tables. Not until Scott asks.
 
+    Leroy's Dec 17 draft legal wording is on public pages under `/card-watch/terms/`, `/disclaimer/`,
+    `/privacy/`, `/membership/`, `/disputes/`, and `/referrals/`. Bracketed blanks stay bracketed.
+    Each page says "Draft - not yet in effect". Scott and an attorney still have to review it. The short
+    disclaimer banner is on the Card Watch pages and links to the full disclaimer. The footer, sign-up,
+    and checkout link these pages.
+    Before membership checkout, the page shows the $9.99 auto-renewal disclosure and an unchecked consent
+    box. Checkout stays disabled until the box is checked. The checkout function stores the consent
+    (member, type, terms version `2026-12-17-draft`, time, IP, user agent) in `card_watch_consents` and
+    refuses a membership session without it. "Manage or cancel membership" opens a Stripe Customer Portal
+    session from `card-watch-portal` and returns 503 `not_configured` until the same Stripe env vars exist.
+    Paid placement is labeled "Promoted" on public listings. A post cannot be approved or shown while the
+    poster's membership payment is pending; the posting trigger forces that, and browse checks it too.
+    Obvious accusation words are flagged for review. "Report this listing" calls `card_watch_report_listing`,
+    hides the listing, and the `#/review` queue can restore or remove it.
+    Still [to confirm], and not built: a per-order credit cap, earning a referral credit only after the
+    referred member's first payment, what the nationwide add-on changes on the public list, whether the
+    public pages should say "stolen", and data retention or account deletion.
+
 **Keep this file current:** the owner wants this Status section updated whenever a step is finished or a
 next step is decided — do it as part of the work, without being asked.
 

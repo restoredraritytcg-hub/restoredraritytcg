@@ -3,6 +3,12 @@
 // Membership status is applied from webhook events, never from the browser.
 
 export const STRIPE_API_VERSION = '2026-11-18.dahlia';
+export const TERMS_VERSION = '2026-12-17-draft';
+export const MEMBERSHIP_DISCLOSURE = 'Card Watch membership: $9.99 per month, billed monthly. Your membership renews automatically every month at $9.99 (plus any applicable tax) until you cancel. You can cancel anytime online in your account under [Membership → Cancel], or by emailing [contact email]. If you cancel, your membership stays active until the end of the month you already paid for, and you won\'t be charged again. [Refund choice: see below.] By checking the box, you agree to these automatic renewal terms and to the Card Watch Terms.';
+
+export function membershipConsentOk(input) {
+  return !!(input && input.consent === true && input.terms_version === TERMS_VERSION);
+}
 
 export function checkoutConfigured(env) {
   return Boolean(env && env.STRIPE_SECRET_KEY && env.STRIPE_WEBHOOK_SECRET && env.STRIPE_PRICE_MEMBERSHIP);
@@ -73,6 +79,13 @@ export function addonSessionBody(input) {
       }
     }],
     integration_identifier: input.integrationId || integrationId()
+  };
+}
+
+export function portalSessionBody(customerId, env) {
+  return {
+    customer: customerId,
+    return_url: siteUrl(env) + '/card-watch/#/profile'
   };
 }
 
