@@ -237,8 +237,8 @@
       '<p class="cw-kicker">Member perk</p>' +
       '<h2>10% off Restored Rarity services</h2>' +
       '<p>Registered members receive 10% off Restored Rarity services. Browsing Card Watch stays free.</p>' +
-      '<p class="cw-flag">How to claim [to confirm]</p>' +
-      '<p>This is not a coupon code. Restored Rarity still needs to confirm how a member claims the discount.</p>' +
+      '<p class="cw-flag">How to claim: confirmed by Scott Dec 17, 2026</p>' +
+      '<p>Enter the member code on the Restored Rarity submission form. It is checked there. It is separate from a referral code, and the two do not stack.</p>' +
       '<div class="cw-actions"><a class="btn btn-outline" href="/#pricing">Restored Rarity services</a>' +
       (compact ? '<a class="btn btn-outline" href="#/profile">Open the member panel</a>' : '') +
       '</div></section>';
@@ -547,10 +547,10 @@
       '<h2>Profile</h2>' +
       '<div class="field"><label for="logo-file">Logo</label><input id="logo-file" type="file" accept="image/jpeg,image/png,image/webp"><p>The logo is stored in a private folder for your account. It is not shown on the public list. JPG, PNG, or WebP, up to 2 MB.</p><img id="logo-preview" class="cw-logo-preview" alt="" hidden></div>' +
       '<p>Member discount code <strong id="member-discount-code">' + PUB.esc(member.member_discount_code || '') + '</strong> <button type="button" class="btn btn-outline" id="copy-member-code">Copy</button></p>' +
-      '<p>Enter this code in Card Watch member code on the Restored Rarity submission form. It is 10% off Restored Rarity services while the membership is active, and it does not combine with a referral code. [to confirm]</p>' +
+      '<p>Enter this code in Card Watch member code on the Restored Rarity submission form. It is 10% off Restored Rarity services while the membership is active, and it does not combine with a referral code. confirmed by Scott Dec 17, 2026.</p>' +
       (member.payment_status === 'active'
         ? ''
-        : '<p>This code is saved. It works once the membership is active. [to confirm]</p>') +
+        : '<p>This code is saved. It works once the membership is active. confirmed by Scott Dec 17, 2026.</p>') +
       '<p>Referral code <strong id="referral-code">' + PUB.esc(profile.referral_code || '') + '</strong> <button type="button" class="btn btn-outline" id="copy-referral">Copy</button></p>' +
       '<p>The referral reward is [to confirm]. This is not the member discount code.</p>' +
       '<div class="field"><label for="bio">Short note</label><textarea id="bio" maxlength="500">' + PUB.esc(profile.bio || '') + '</textarea><p>This note stays on your account. It is not a public listing.</p></div>' +

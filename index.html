@@ -836,7 +836,7 @@
           <label for="f-card-watch">Card Watch member code <span class="hint-inline">(optional)</span></label>
           <input type="text" id="f-card-watch" placeholder="CW-XXXXXX" maxlength="9" autocapitalize="characters" autocomplete="off" spellcheck="false">
           <div class="referral-msg" id="card-watch-msg"></div>
-          <div class="detail-hint">Enter the code from your Card Watch profile. It is checked when you submit, and it applies only while the membership is active. It does not combine with a referral code. [to confirm]</div>
+          <div class="detail-hint">Enter the code from your Card Watch profile. It is checked when you submit, and it applies only while the membership is active. It does not combine with a referral code. confirmed by Scott Dec 17, 2026.</div>
         </div>
         </div>
         <div class="form-col form-col-cards">
@@ -1319,7 +1319,7 @@ function checkReferralInput(){
   const code = referralInput.value.trim().toUpperCase();
   const memberCode = (document.getElementById('f-card-watch').value || '').trim();
   if(memberCode){
-    referralMsg.textContent = 'A Card Watch member code is entered, so the referral discount is not added. The member code is checked when you submit. [to confirm]';
+    referralMsg.textContent = 'A Card Watch member code is entered, so the referral discount is not added. The member code is checked when you submit. confirmed by Scott Dec 17, 2026.';
     referralMsg.className = 'referral-msg';
     return;
   }
@@ -1351,7 +1351,7 @@ function checkCardWatchInput(){
     cardWatchMsg.textContent = '';
     cardWatchMsg.className = 'referral-msg';
   }else{
-    cardWatchMsg.textContent = 'This code is checked when you submit. It is 10% off while the membership is active, and it is used instead of a referral code. [to confirm]';
+    cardWatchMsg.textContent = 'This code is checked when you submit. It is 10% off while the membership is active, and it is used instead of a referral code. confirmed by Scott Dec 17, 2026.';
     cardWatchMsg.className = 'referral-msg';
   }
   checkReferralInput();

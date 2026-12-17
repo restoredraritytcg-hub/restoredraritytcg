@@ -253,7 +253,7 @@ function doPost(e) {
       var timestamp = new Date();
       refCode = String(record.referralCode || '').trim().toUpperCase();
       refValid = refCode && isValidReferralCode(refCode);
-      // [to confirm] An active member code is 10% and takes the place of the referral discount.
+      // confirmed by Scott Dec 17, 2026. An active member code is 10% and does not stack with the referral discount.
       var cw = cardWatchOffer_(record.cardWatchCode);
       if (cw.apply && cw.discount === '10%') refValid = false;
       ref = refFromId_(record.id || '');
@@ -1156,7 +1156,7 @@ function referralPctText_() { return Math.round(quotePricing_().referralRate * 1
 
 /** Asks Supabase whether a Card Watch member code is active. The discount
  *  string comes back from the database. A missing function or a network
- *  error does not apply a discount. [to confirm] */
+ *  error does not apply a discount. confirmed by Scott Dec 17, 2026. */
 function cardWatchOffer_(code) {
   code = String(code || '').trim().toUpperCase();
   if (!code) return { apply: false };

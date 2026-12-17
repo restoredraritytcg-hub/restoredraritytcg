@@ -680,8 +680,9 @@ arrow keys (Alt = outer marker), save, or reset to auto.
     $9.99 per month, billed monthly. Registration creates a profile with `payment_status` pending. Checkout is a
     visible placeholder, `[payment setup to confirm]`. Priority posts and nationwide promotion are add-ons with
     prices `[to confirm]`. Profiles have a private logo upload and a referral code. Alerts are watches on the
-    account; how a notice is sent, and whether alerts are billed separately, are `[to confirm]`. Members see
-    10% off Restored Rarity services, and how to claim it is `[to confirm]`. The page says registration helps
+    account; how a notice is sent, and whether alerts are billed separately, are `[to confirm]`.     Members see
+    10% off Restored Rarity services. How they claim it, by entering their member code on the
+    submission form, is confirmed by Scott Dec 17, 2026. The page says registration helps
     widen the search. It does not say a card will be located. Public rows are the card, the city and ZIP, and
     the date. There is no detective-hat asset in this repo (the homepage mascot is the bench artwork), so the
     page keeps a marked placeholder. The label is "Run and sponsored by Restored Rarity TCG". The menu link
@@ -695,7 +696,7 @@ arrow keys (Alt = outer marker), save, or reset to auto.
     characters), distinct from the referral code. It is shown on the profile. The submission
     form has an optional Card Watch member code field. `intake_submit` checks it and records
     the code and a 10% discount only while the membership is active. A referral code is not
-    added on top. These rules are marked [to confirm]. The SQL is still only in the dated file
+    added on top. Those four rules are confirmed by Scott Dec 17, 2026. The SQL is still only in the dated file
     and `schema.sql`, not in `RUN-NEXT`, and it has not been run on the live database.
 
 **Keep this file current:** the owner wants this Status section updated whenever a step is finished or a

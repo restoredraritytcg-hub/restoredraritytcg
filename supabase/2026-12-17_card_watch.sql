@@ -18,11 +18,11 @@ create table if not exists public.card_watch_members (
   display_name    text not null check (char_length(btrim(display_name)) between 1 and 80),
   city            text not null check (char_length(btrim(city)) between 1 and 80),
   zip             text not null check (zip ~ '^[0-9]{5}$'),
-  -- [to confirm] pending, active, canceled, or lapsed. The member discount
-  -- works only while this is active.
+  -- confirmed by Scott Dec 17, 2026. The member discount works only while
+  -- payment_status is active. Pending, canceled, and lapsed do not.
   payment_status  text not null default 'pending' check (payment_status in ('pending', 'active', 'canceled', 'lapsed')),
-  -- [to confirm] separate from card_watch_profiles.referral_code. CW- plus
-  -- 6 unambiguous letters (no 0, O, 1, I, or L). Set on insert.
+  -- confirmed by Scott Dec 17, 2026. Separate from card_watch_profiles.referral_code.
+  -- CW- plus 6 unambiguous letters (no 0, O, 1, I, or L). Set on insert.
   member_discount_code text,
   created_at      timestamptz not null default now(),
   updated_at      timestamptz not null default now()
@@ -95,7 +95,7 @@ create index if not exists card_watch_alerts_user_idx on public.card_watch_alert
 
 -- --------------------------------------------------------------------- guards
 
--- [to confirm] CW-XXXXXX, unambiguous uppercase, unique, not the referral code.
+-- confirmed by Scott Dec 17, 2026. CW-XXXXXX, unambiguous uppercase, unique, not the referral code.
 create or replace function public.card_watch_member_code()
 returns text
 language plpgsql
@@ -520,9 +520,9 @@ create policy card_watch_logo_delete on storage.objects
   );
 
 -- --------------------------------------------------------------------- member discount
--- [to confirm] A second code, not the profile referral code. Generated when
--- the member row is created. Not readable by the public. 10% while the
--- membership is active. It does not stack with the referral discount.
+-- confirmed by Scott Dec 17, 2026. A second code, not the profile referral code.
+-- Generated when the member row is created. Not readable by the public.
+-- 10% while the membership is active. It does not stack with the referral discount.
 
 alter table public.card_watch_members drop constraint if exists card_watch_members_payment_status_check;
 alter table public.card_watch_members add constraint card_watch_members_payment_status_check
@@ -544,7 +544,7 @@ create unique index if not exists card_watch_members_member_discount_code_key
   on public.card_watch_members (member_discount_code);
 
 comment on column public.card_watch_members.member_discount_code is
-  'Card Watch member discount for Restored Rarity services. Not the referral code. [to confirm]';
+  'Card Watch member discount for Restored Rarity services. Not the referral code. confirmed by Scott Dec 17, 2026';
 
 -- One code in, a yes/no and a discount string out. Does not return a name,
 -- email, or the rest of the member row. [to confirm]
@@ -577,14 +577,14 @@ begin
       'error', 'That Card Watch member code isn''t recognized. Check the code, or leave the field blank.'
     );
   end if;
-  -- [to confirm] pending, lapsed, and canceled are not active.
+  -- confirmed by Scott Dec 17, 2026. Only an active, paid membership applies.
   if v_status is distinct from 'active' then
     return jsonb_build_object(
       'apply', false,
       'error', 'That Card Watch membership isn''t active, so the member discount can''t be applied. You can submit without the code.'
     );
   end if;
-  -- [to confirm] 10%. The member code takes precedence over a referral code.
+  -- confirmed by Scott Dec 17, 2026. 10% maximum. The member code does not stack with a referral code.
   return jsonb_build_object('apply', true, 'discount', '10%', 'code', v_code);
 end $$;
 
@@ -607,9 +607,9 @@ begin
     return;
   end if;
   execute $c$comment on column public.submissions.card_watch_code is
-    'Card Watch member code accepted for this submission. Empty when none was used. [to confirm]'$c$;
+    'Card Watch member code accepted for this submission. Empty when none was used. confirmed by Scott Dec 17, 2026'$c$;
   execute $c$comment on column public.submissions.card_watch_discount is
-    'Discount applied from the member code, such as 10%. Empty when the code was not used. Not stacked with a referral discount. [to confirm]'$c$;
+    'Discount applied from the member code. 10% when an active code is used. Empty otherwise. Not stacked with a referral discount. confirmed by Scott Dec 17, 2026'$c$;
 end $$;
 
 -- Replaces the intake function above once Card Watch codes exist. The client
@@ -631,7 +631,7 @@ begin
     raise exception 'at least one card required';
   end if;
   if jsonb_array_length(p -> 'cards') > 100 then raise exception 'too many cards'; end if;
-  -- Ignore any discount amount in the payload. [to confirm]
+  -- confirmed by Scott Dec 17, 2026. intake_submit validates the code. Ignore any discount amount in the payload.
   if coalesce(v_offer ->> 'error', '') <> '' then
     raise exception '%', v_offer ->> 'error';
   end if;
