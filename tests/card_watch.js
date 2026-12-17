@@ -92,11 +92,12 @@ for (const banned of [/\bstolen\b/i, /\btheft\b/i, /\brecover/i]) {
 for (const banned of [/\bPBG\b/, /Gem Mint/i, /\bDemo\b/, /\bsample\b/i]) {
   assert.strictEqual(banned.test(page), false, banned);
 }
-assert.ok(page.includes('$9.99'));
+assert.ok(page.includes('$4.99'));
+assert.strictEqual(page.includes('$9.99'), false);
 assert.ok(page.includes('Run and sponsored by'));
 assert.ok(page.includes('10% off Restored Rarity services'));
 assert.ok(page.includes('https://10pointstudios.com/?utm_source=restoredrarity&amp;utm_medium=referral&amp;utm_campaign=footer_credit'));
-const allowedPrices = { '$9.99': true, '$1.25': true, '$4.99': true, '$13.99': true, '$25.99': true };
+const allowedPrices = { '$4.99': true, '$1.25': true, '$13.99': true, '$25.99': true };
 assert.strictEqual((page.match(/\$\d+(?:\.\d+)?/g) || []).filter((n) => !allowedPrices[n]).length, 0);
 assert.ok(page.includes('There is no separate alerts fee'));
 assert.ok(page.includes('Coming soon'));

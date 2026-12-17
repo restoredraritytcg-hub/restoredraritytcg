@@ -106,7 +106,7 @@ comment on table public.card_watch_postings is
 comment on column public.card_watch_postings.cert_no is
   'Private. A Card Hedge cert check is not wired. [to confirm]';
 comment on table public.card_watch_alerts is
-  'A notice watch included in the $9.99 monthly membership. There is no separate alerts fee. confirmed by Scott Dec 17, 2026. How a notice is sent is [to confirm].';
+  'A notice watch included in the $4.99 monthly membership. There is no separate alerts fee. confirmed by Scott Dec 17, 2026. How a notice is sent is [to confirm].';
 
 create index if not exists card_watch_members_user_idx on public.card_watch_members (user_id);
 create index if not exists card_watch_profiles_user_idx on public.card_watch_profiles (user_id);

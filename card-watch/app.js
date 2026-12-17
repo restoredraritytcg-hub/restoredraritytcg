@@ -10,7 +10,7 @@
 
   const SESSION_KEY = 'rr-card-watch-session';
   const DRAFT_KEY = 'rr-card-watch-draft';
-  const PRICE = '$9.99';
+  const PRICE = '$4.99';
   const PERIOD = 'per month, billed monthly';
   // Customer pages do not show internal notes.
   // confirmed by Scott Dec 17, 2026: alerts are included, registration is immediate,
@@ -130,7 +130,7 @@
     const account = session
       ? '<button type="button" class="btn btn-outline" id="cw-signout">Sign out</button>'
       : '<a href="#/signin">Sign in</a><a class="btn btn-primary" href="#/register">Register</a>';
-    return '<p class="cw-sponsor">Run and sponsored by <a href="/">Restored Rarity TCG</a></p>' +
+    return '<p class="cw-sponsor"><a href="/card-watch/"><img class="cw-mark" src="/card-watch/card-watch-logo.png?v=20261217g" alt="Card Watch — Restored Rarity TCG" width="44" height="44"></a> Run and sponsored by <a href="/">Restored Rarity TCG</a></p>' +
       '<p class="cw-banner"><strong>Listings are posted by users and are not verified.</strong> Restored Rarity does not investigate reports or confirm ownership or theft, and does not promise that any card will be found or recovered. Card Watch is not law enforcement. If a card was stolen, report it to your local police. <a href="/card-watch/disclaimer/">Full disclaimer</a></p>' +
       '<div class="cw-bar"><nav class="cw-subnav" aria-label="Card Watch">' + links + '</nav><div class="cw-account">' + account + '</div></div>' +
       inner;
@@ -166,8 +166,8 @@
   function consentBlock() {
     return '<section class="cw-block" id="cw-consent-block">' +
       '<h2>Before you pay</h2>' +
-      '<p><strong>Card Watch membership: $9.99 per month, billed monthly.</strong> Your membership renews automatically every month at $9.99 (plus any applicable tax) until you cancel. You can cancel anytime online in your account under [Membership → Cancel], or by emailing [contact email]. If you cancel, your membership stays active until the end of the month you already paid for, and you won\'t be charged again. [Refund choice: see below.] By checking the box, you agree to these automatic renewal terms and to the Card Watch Terms.</p>' +
-      '<p><label><input type="checkbox" id="cw-consent"> I agree that my Card Watch membership costs $9.99 per month and <strong>renews automatically each month until I cancel</strong>, and I agree to the <a href="/card-watch/terms/">Card Watch Terms</a> and <a href="/card-watch/membership/">Membership and Add-On Terms</a>.</label></p>' +
+      '<p><strong>Card Watch membership: $4.99 per month, billed monthly.</strong> Your membership renews automatically every month at $4.99 (plus any applicable tax) until you cancel. You can cancel anytime online in your account under [Membership → Cancel], or by emailing [contact email]. If you cancel, your membership stays active until the end of the month you already paid for, and you won\'t be charged again. [Refund choice: see below.] By checking the box, you agree to these automatic renewal terms and to the Card Watch Terms.</p>' +
+      '<p><label><input type="checkbox" id="cw-consent"> I agree that my Card Watch membership costs $4.99 per month and <strong>renews automatically each month until I cancel</strong>, and I agree to the <a href="/card-watch/terms/">Card Watch Terms</a> and <a href="/card-watch/membership/">Membership and Add-On Terms</a>.</label></p>' +
       '<p><a href="/card-watch/privacy/">Card Watch Privacy Notice</a></p>' +
       '<div class="cw-actions"><button type="button" class="btn btn-primary" data-buy="membership" disabled>Coming soon</button>' +
       '<button type="button" class="btn btn-outline" id="cw-portal">Manage or cancel membership</button></div>' +
@@ -299,8 +299,8 @@
   function homeHtml() {
     return shell('home',
       '<div class="cw-hero">' +
-        '<div class="cw-mascot" role="img" aria-label="Card Watch">' +
-          '<strong>Card Watch</strong>' +
+        '<div class="cw-mascot">' +
+          '<img src="/card-watch/card-watch-logo.png?v=20261217g" alt="Card Watch — Restored Rarity TCG" width="400" height="400">' +
         '</div>' +
         '<div>' +
           '<p class="cw-kicker">Browse free</p>' +

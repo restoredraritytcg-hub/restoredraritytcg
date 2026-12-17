@@ -8,7 +8,7 @@
 
 ## Part A. What the PR actually does (findings that shape the wording)
 
-1. **The current page never says "stolen."** The PR's customer wording calls them "card postings." The only legal text on the page right now is a placeholder: "Terms: Browsing is free. Registration is $9.99 billed monthly." / "Disclaimer: Card Watch is a place to browse and post cards. A result is not guaranteed." / "Privacy: Public postings are limited to the card, the city and ZIP, and the date..." If Card Watch is publicly described as a **stolen** card registry, every listing implies a theft. That raises the defamation and false-report risk in item 5. Scott should decide whether the public page will use the word "stolen." The wording below assumes it will.
+1. **The current page never says "stolen."** The PR's customer wording calls them "card postings." The only legal text on the page right now is a placeholder: "Terms: Browsing is free. Registration is $4.99 billed monthly." / "Disclaimer: Card Watch is a place to browse and post cards. A result is not guaranteed." / "Privacy: Public postings are limited to the card, the city and ZIP, and the date..." If Card Watch is publicly described as a **stolen** card registry, every listing implies a theft. That raises the defamation and false-report risk in item 5. Scott should decide whether the public page will use the word "stolen." The wording below assumes it will.
 2. **Public listings match the brief.** The public read path (\`card_watch_browse\`, \`card_watch_public_postings\`, and \`public-list.js\`) returns only the card name, set, number, raw or slab, city, ZIP, posted date, and an internal id. Only approved posts are returned. Cert numbers, emails, phones, street addresses and account names stay off it. The cert number is collected but kept on the poster's account.
 3. **There are no card images.** The only upload is an optional profile **logo**, stored in a private \`card-watch-logos\` bucket and not shown publicly. The PR description says admin approval covers "content and image appropriateness," but there's no image field on posts. The privacy wording below covers images only if they're added later.
 4. **Posts can be saved while payment is pending.** The post form says "You can post while payment is pending." Also, the PR's open questions say public sign-ups are off today, so "Create account" can't finish yet.
@@ -149,11 +149,11 @@
 
 **Disclosure shown right before checkout, next to the consent box:**
 
-> **Card Watch membership: $9.99 per month, billed monthly.** Your membership renews automatically every month at $9.99 (plus any applicable tax) until you cancel. You can cancel anytime online in your account under [Membership → Cancel], or by emailing [contact email]. If you cancel, your membership stays active until the end of the month you already paid for, and you won't be charged again. [Refund choice: see below.] By checking the box, you agree to these automatic renewal terms and to the Card Watch Terms.
+> **Card Watch membership: $4.99 per month, billed monthly.** Your membership renews automatically every month at $4.99 (plus any applicable tax) until you cancel. You can cancel anytime online in your account under [Membership → Cancel], or by emailing [contact email]. If you cancel, your membership stays active until the end of the month you already paid for, and you won't be charged again. [Refund choice: see below.] By checking the box, you agree to these automatic renewal terms and to the Card Watch Terms.
 
 **Affirmative consent checkbox (unchecked by default, required before payment):**
 
-> ☐ I agree that my Card Watch membership costs $9.99 per month and **renews automatically each month until I cancel**, and I agree to the [Card Watch Terms] and [Membership and Add-On Terms].
+> ☐ I agree that my Card Watch membership costs $4.99 per month and **renews automatically each month until I cancel**, and I agree to the [Card Watch Terms] and [Membership and Add-On Terms].
 
 Store a record of each consent: user id, date and time, the terms version, and the exact disclosure text shown. California requires keeping proof of affirmative consent for at least 3 years, or 1 year after the contract ends, whichever is longer (Bus. & Prof. Code §17602(a)(6)).
 
@@ -165,9 +165,9 @@ Store a record of each consent: user id, date and time, the terms version, and t
 
 > **Card Watch Membership and Add-On Terms**
 >
-> **1. Membership.** A Card Watch membership costs $9.99 per month, billed monthly through Stripe. It includes posting, alerts, and the member discount code while the membership is active. Browsing stays free.
+> **1. Membership.** A Card Watch membership costs $4.99 per month, billed monthly through Stripe. It includes posting, alerts, and the member discount code while the membership is active. Browsing stays free.
 >
-> **2. Automatic renewal.** Your membership renews automatically each month, and your payment method is charged $9.99 (plus any applicable tax) at the start of each billing month, until you cancel.
+> **2. Automatic renewal.** Your membership renews automatically each month, and your payment method is charged $4.99 (plus any applicable tax) at the start of each billing month, until you cancel.
 >
 > **3. How to cancel.** You can cancel online at any time: sign in, open [Account → Membership], and select **Cancel membership**. You can also cancel by emailing [contact email] [or calling [phone]]. Canceling online takes no more steps than signing up did, apart from signing in. We will email you a confirmation when your cancellation is processed.
 >

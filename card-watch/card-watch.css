@@ -43,25 +43,39 @@
   align-items: center;
 }
 .cw-mascot {
-  min-height: 220px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  text-align: center;
-  padding: 22px 16px;
-  border: 1px dashed var(--yellow);
-  border-radius: var(--radius);
-  background: rgba(255, 210, 63, 0.06);
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  overflow: hidden;
+  background: #070d1c;
+  line-height: 0;
 }
-.cw-mascot strong {
-  font-family: 'Press Start 2P', monospace;
-  font-size: 11px;
-  line-height: 1.8;
-  color: var(--yellow);
+.cw-mascot img {
+  display: block;
+  width: 100%;
+  height: auto;
 }
-.cw-mascot span { color: var(--muted); font-size: 14px; max-width: 28ch; }
+.cw-mark {
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  vertical-align: middle;
+  margin-right: 8px;
+}
+.cw-header-logo {
+  display: inline-flex;
+  margin-right: 10px;
+  line-height: 0;
+}
+.cw-header-logo img {
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: 12px;
+  border: 1px solid rgba(245, 179, 1, 0.45);
+}
 .cw-points { list-style: none; margin: 18px 0 0; padding: 0; }
 .cw-points li {
   margin: 0 0 12px;

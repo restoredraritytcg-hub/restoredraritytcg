@@ -677,8 +677,8 @@ arrow keys (Alt = outer marker), save, or reset to auto.
 
 35. **Built Dec 17, 2026 (draft PR, not merged, SQL not run):** Card Watch at `/card-watch/`.
     Free browsing by ZIP, by the first three ZIP digits, or nationwide. Shops and individuals register at
-    $9.99 per month, billed monthly. Registration creates a profile with `payment_status` pending. Checkout is a
-    visible placeholder, `[payment setup to confirm]`. Alerts are included in the $9.99 membership.
+    $4.99 per month, billed monthly. Registration creates a profile with `payment_status` pending. Checkout is a
+    visible placeholder, `[payment setup to confirm]`. Alerts are included in the $4.99 membership.
     There is no separate alerts fee. That is confirmed by Scott Dec 17, 2026. How a notice is sent is
     still `[to confirm]`. Add-on prices are $1.25 per day, 5 days $4.99, 15 days $13.99, and 30 days $25.99,
     confirmed by Scott Dec 17, 2026. The same list is used for both priority posts and nationwide promotion,
@@ -687,8 +687,8 @@ arrow keys (Alt = outer marker), save, or reset to auto.
     10% off Restored Rarity services. How they claim it, by entering their member code on the
     submission form, is confirmed by Scott Dec 17, 2026. The page says registration helps
     widen the search. It does not say a card will be located. Public rows are the card, the city and ZIP, and
-    the date. There is no detective-hat asset in this repo (the homepage mascot is the bench artwork), so the
-    page keeps a marked placeholder. The label is "Run and sponsored by Restored Rarity TCG". The menu link
+    the date. The detective-hat mascot is `card-watch/card-watch-logo.png`, confirmed by Scott Dec 17, 2026.
+    The label is "Run and sponsored by Restored Rarity TCG". The menu link
     sits after Gallery. Placement is `[to confirm]`. Terms, disclaimer, and privacy blocks are
     `[pending legal review]`. No sample listings. The page uses `portal/config.js` and plain `fetch`, same as
     the public site. SQL is `supabase/2026-12-17_card_watch.sql` (also appended to `schema.sql`). It is **not**
@@ -710,7 +710,7 @@ arrow keys (Alt = outer marker), save, or reset to auto.
     sees Pending review. That moderation is confirmed by Scott Dec 17, 2026. Registration itself is
     immediate: there is no account-approval step, confirmed by Scott Dec 17, 2026.
     Payments are Stripe, confirmed by Scott Dec 17, 2026, and they stay switched off until the env vars
-    exist. Checkout is `supabase/functions/card-watch-checkout` (subscription for the $9.99 membership,
+    exist. Checkout is `supabase/functions/card-watch-checkout` (subscription for the $4.99 membership,
     one-time payment for an add-on, price taken from `card_watch_addon_prices`). The webhook is
     `supabase/functions/card-watch-webhook`. It verifies the Stripe signature and is the only thing that
     sets `payment_status` or an add-on's end time. If `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, or
@@ -722,7 +722,7 @@ arrow keys (Alt = outer marker), save, or reset to auto.
     or similar notes. Those stay in comments, this file, and the SQL.
 
     Stripe setup, when Scott asks to turn it on (do not do this as part of the draft):
-    1. In a Stripe sandbox, create a product for Card Watch membership at $9.99 per month, billed monthly.
+    1. In a Stripe sandbox, create a product for Card Watch membership at $4.99 per month, billed monthly.
        Put that Price id in `STRIPE_PRICE_MEMBERSHIP`. Add-on amounts are sent as `price_data` from
        `card_watch_addon_prices` ($1.25 per day, 5 days $4.99, 15 days $13.99, 30 days $25.99), so they
        do not need their own Price ids.
@@ -745,7 +745,7 @@ arrow keys (Alt = outer marker), save, or reset to auto.
     Each page says "Draft - not yet in effect". Scott and an attorney still have to review it. The short
     disclaimer banner is on the Card Watch pages and links to the full disclaimer. The footer, sign-up,
     and checkout link these pages.
-    Before membership checkout, the page shows the $9.99 auto-renewal disclosure and an unchecked consent
+    Before membership checkout, the page shows the $4.99 auto-renewal disclosure and an unchecked consent
     box. Checkout stays disabled until the box is checked. The checkout function stores the consent
     (member, type, terms version `2026-12-17-draft`, time, IP, user agent) in `card_watch_consents` and
     refuses a membership session without it. "Manage or cancel membership" opens a Stripe Customer Portal
