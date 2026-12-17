@@ -87,18 +87,14 @@ for (const banned of [/\bstolen\b/i, /\btheft\b/i, /\bPBG\b/, /Gem Mint/i, /\bre
   assert.strictEqual(banned.test(page), false, banned);
 }
 assert.ok(page.includes('$9.99'));
-assert.ok(page.includes('[payment setup to confirm]'));
-assert.ok(page.includes('[pending legal review]'));
-assert.ok(page.includes('[to confirm]'));
 assert.ok(page.includes('Run and sponsored by'));
-assert.ok(page.includes('Mascot placeholder'));
 assert.ok(page.includes('10% off Restored Rarity services'));
 assert.ok(page.includes('https://10pointstudios.com/?utm_source=restoredrarity&amp;utm_medium=referral&amp;utm_campaign=footer_credit'));
 const allowedPrices = { '$9.99': true, '$1.25': true, '$4.99': true, '$13.99': true, '$25.99': true };
 assert.strictEqual((page.match(/\$\d+(?:\.\d+)?/g) || []).filter((n) => !allowedPrices[n]).length, 0);
 assert.ok(page.includes('There is no separate alerts fee'));
 assert.ok(page.includes('Coming soon'));
-assert.ok(page.includes('Using this same list for both priority posts and nationwide promotion is [to confirm]'));
+assert.ok(page.includes('Total discount up to '));
 assert.ok(sql.includes('card_watch_addon_prices'));
 assert.ok(sql.includes('1.25') && sql.includes('4.99') && sql.includes('13.99') && sql.includes('25.99'));
 assert.ok(sql.includes('no separate alerts fee'));
@@ -117,9 +113,43 @@ assert.ok(sql.includes('card_watch_recorded_discount'));
 assert.ok(sql.includes('takes precedence'));
 assert.ok(page.includes('Banked referral credits'));
 assert.ok(page.includes('Pending review') || page.includes('pending review'));
-assert.ok(page.includes('Registration is immediate'));
-assert.ok(page.includes('The cap is [to confirm]'));
 assert.strictEqual(page.includes('Vendor verification'), false);
+
+function jsStrings(source) {
+  const noComments = source
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/(^|[^:\\])\/\/.*$/gm, '$1');
+  return noComments.match(/'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`/g) || [];
+}
+function visibleText(rel) {
+  const source = read(rel);
+  if (!rel.endsWith('.html')) return jsStrings(source).join('\n');
+  const scripts = [];
+  let html = source.replace(/<script\b[^>]*>([\s\S]*?)<\/script>/gi, (_, js) => {
+    scripts.push(js);
+    return '';
+  });
+  html = html.replace(/<!--[\s\S]*?-->/g, '');
+  html = html.replace(/\s(?:src|href)="data:[^"]*"/gi, '');
+  html = html.replace(/\s(?:src|href)='data:[^']*'/gi, '');
+  return html + '\n' + scripts.flatMap(jsStrings).join('\n');
+}
+const markers = [
+  /confirmed by Scott/i,
+  /\[to confirm\]/i,
+  /\[payment setup to confirm\]/i,
+  /\[pending legal review\]/i,
+  /\bTBD\b/,
+  /\bFIXME\b/
+];
+for (const rel of ['card-watch/index.html', 'card-watch/app.js', 'card-watch/public-list.js', 'card-watch/card-watch.css', 'index.html']) {
+  const visible = visibleText(rel);
+  for (const marker of markers) {
+    assert.strictEqual(marker.test(visible), false, rel + ' shows ' + marker);
+  }
+}
+assert.strictEqual(/confirmed by Scott/i.test(jsStrings('// confirmed by Scott Dec 17, 2026\nconst x = 1;').join('\n')), false);
+assert.ok(/confirmed by Scott/i.test(jsStrings('const x = "confirmed by Scott";').join('\n')));
 assert.ok(read('apps-script/Code.gs').includes('function cardWatchRecorded_'));
 assert.strictEqual(sql.includes("p ->> 'discount'"), false);
 assert.ok(read('index.html').includes('id="f-card-watch"'));

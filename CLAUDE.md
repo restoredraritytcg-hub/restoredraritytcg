@@ -713,6 +713,10 @@ arrow keys (Alt = outer marker), save, or reset to auto.
     a processor is chosen. The payment processor is still `[to confirm]`. The SQL is still only in
     the dated file and `schema.sql`, not in `RUN-NEXT`, and it has not been run on the live database.
     The Sheet quote uses the stored percent only after `apps-script/Code.gs` is pasted and redeployed.
+    Public Card Watch pages and the submission form do not show “confirmed by Scott”, `[to confirm]`,
+    or similar notes. Those stay in comments, this file, and the SQL. The cap line on the page reads
+    `discount_cap_pct`: “Total discount up to 10% per order; extra credit stays on your account” while
+    the default is 10, and the line is omitted when the setting is null.
 
 **Keep this file current:** the owner wants this Status section updated whenever a step is finished or a
 next step is decided — do it as part of the work, without being asked.

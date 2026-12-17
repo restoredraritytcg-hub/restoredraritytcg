@@ -290,7 +290,7 @@ function doPost(e) {
         try {
           var notesCol = quoteCol_(subSheet, 'Quote Notes');
           var prevNotes = String(subSheet.getRange(subSheet.getLastRow(), notesCol).getValue() || '');
-          var cwNote = 'Card Watch member code ' + (record.cardWatchCode || cw.code || '') + ': ' + cw.discount + '. A referral-code discount was not added. Referral credits, if any, are already in that percent. The cap is [to confirm].';
+          var cwNote = 'Card Watch member code ' + (record.cardWatchCode || cw.code || '') + ': ' + cw.discount + '. A referral-code discount was not added. Referral credits, if any, are already in that percent.';
           subSheet.getRange(subSheet.getLastRow(), notesCol).setValue(prevNotes ? prevNotes + '\n' + cwNote : cwNote);
         } catch (err) { console.error('Card Watch quote note failed: ' + err); }
       }

@@ -12,7 +12,13 @@
   const DRAFT_KEY = 'rr-card-watch-draft';
   const PRICE = '$9.99';
   const PERIOD = 'per month, billed monthly';
-  const CONFIRMED = 'confirmed by Scott Dec 17, 2026';
+  // Customer pages do not show internal notes.
+  // confirmed by Scott Dec 17, 2026: alerts are included in membership,
+  // registration is immediate, posts wait for review, and each referral earns 5%.
+  // Whether referral credits can pass 10% is [to confirm] (discount_cap_pct; null means no cap).
+  // Using one add-on price list for both add-ons is [to confirm].
+  // Payment setup, mile radii, the mascot, and legal wording are [to confirm].
+  let discountCap = 10;
   const ADDON_FALLBACK = {
     perDay: 1.25,
     packages: [{ days: 5, price: 4.99 }, { days: 15, price: 13.99 }, { days: 30, price: 25.99 }]
@@ -158,8 +164,8 @@
     return '<section class="cw-block" id="cw-pricing">' +
       '<h2>Membership and add-ons</h2>' +
       '<section class="cw-price"><p class="cw-kicker">Membership</p><strong>' + PRICE + '</strong>' +
-      '<p>' + PERIOD + '. Alerts are included. There is no separate alerts fee. ' + CONFIRMED + '.</p></section>' +
-      '<p>Add-on prices are ' + CONFIRMED + '. Using this same list for both priority posts and nationwide promotion is [to confirm]. Buy is coming soon. Nothing is charged.</p>' +
+      '<p>' + PERIOD + '. Alerts are included. There is no separate alerts fee.</p></section>' +
+      '<p>Buy is coming soon. Nothing is charged.</p>' +
       addonPicker('priority', 'Priority placement') +
       addonPicker('nationwide', 'Nationwide promotion') +
       '</section>';
@@ -190,11 +196,11 @@
 
   function radiusField() {
     return '<div class="field">' +
-      '<label for="cw-radius">Radius <span class="cw-flag">[to confirm]</span></label>' +
+      '<label for="cw-radius">Radius</label>' +
       '<select id="cw-radius" disabled>' +
       '<option>25 miles</option><option>50 miles</option><option>100 miles</option><option>200 miles</option>' +
       '</select>' +
-      '<p class="hint">Mile radii are [to confirm]. Region search uses the first three digits of the ZIP until those distances are set.</p>' +
+      '<p class="hint">Region search uses the first three digits of the ZIP.</p>' +
       '</div>';
   }
 
@@ -252,9 +258,8 @@
   function homeHtml() {
     return shell('home',
       '<div class="cw-hero">' +
-        '<div class="cw-mascot" role="img" aria-label="Detective-hat mascot placeholder">' +
-          '<strong>Mascot placeholder</strong>' +
-          '<span>Detective-hat artwork [to confirm]</span>' +
+        '<div class="cw-mascot" role="img" aria-label="Card Watch">' +
+          '<strong>Card Watch</strong>' +
         '</div>' +
         '<div>' +
           '<p class="cw-kicker">Browse free</p>' +
@@ -262,7 +267,7 @@
           '<p class="cw-lede">Anyone can look through card postings. Shops and individuals register to post. Card Watch is run and sponsored by Restored Rarity TCG.</p>' +
           '<ul class="cw-points">' +
             '<li><strong>Browsing stays free.</strong> Search by ZIP and region, or nationwide, with no account.</li>' +
-            '<li><strong>' + PRICE + '</strong> ' + PERIOD + ' to register a shop or an individual. Alerts are included. There is no separate alerts fee. ' + CONFIRMED + '.</li>' +
+            '<li><strong>' + PRICE + '</strong> ' + PERIOD + ' to register a shop or an individual. Alerts are included. There is no separate alerts fee.</li>' +
             '<li class="cw-highlight"><a href="#/browse?scope=nationwide&amp;form=slab">Check slab postings</a> Graded slabs and raw cards can both be posted.</li>' +
             '<li><a href="#/browse?scope=nationwide">Search nationwide</a> The public list shows the card, the city and ZIP, and the date.</li>' +
           '</ul>' +
@@ -287,8 +292,8 @@
       '<section class="cw-block">' +
         '<h2>How a shop or a person uses it</h2>' +
         '<ol class="cw-steps">' +
-          '<li class="cw-step"><b>1</b><div><h3>Register</h3><p>A shop or an individual. The price is ' + PRICE + ' ' + PERIOD + '. Registration is immediate. ' + CONFIRMED + '. No phone number and no street address.</p></div></li>' +
-          '<li class="cw-step"><b>2</b><div><h3>Post a card</h3><p>Post one card, raw or in a slab. A new post stays hidden until an admin approves it. ' + CONFIRMED + '. Priority placement and nationwide promotion are optional add-ons. The duration prices are ' + CONFIRMED + '. Using the same list for both is [to confirm].</p></div></li>' +
+          '<li class="cw-step"><b>1</b><div><h3>Register</h3><p>A shop or an individual. The price is ' + PRICE + ' ' + PERIOD + '. No phone number and no street address.</p></div></li>' +
+          '<li class="cw-step"><b>2</b><div><h3>Post a card</h3><p>Post one card, raw or in a slab. A new post stays hidden until it is approved. Priority placement and nationwide promotion are optional add-ons.</p></div></li>' +
           '<li class="cw-step"><b>3</b><div><h3>Your region sees the list</h3><p>People nearby can filter the list with no account. Browsing stays free.</p></div></li>' +
         '</ol>' +
       '</section>' +
@@ -298,13 +303,23 @@
     );
   }
 
-  function perkHtml(compact) {
+  function capLine(cap) {
+    const value = cap === undefined ? discountCap : cap;
+    if (value == null || value === '') return '';
+    const n = Number(value);
+    if (!Number.isFinite(n)) return '';
+    const shown = Math.round(n * 100) / 100;
+    const text = shown === Math.trunc(shown) ? String(Math.trunc(shown)) : String(shown);
+    return '<p>Total discount up to ' + text + '% per order; extra credit stays on your account.</p>';
+  }
+
+  function perkHtml(compact, cap) {
     return '<section class="cw-price" id="member-perk">' +
       '<p class="cw-kicker">Member perk</p>' +
       '<h2>10% off Restored Rarity services</h2>' +
       '<p>Registered members receive 10% off Restored Rarity services. Browsing Card Watch stays free.</p>' +
-      '<p class="cw-flag">How to claim: confirmed by Scott Dec 17, 2026</p>' +
-      '<p>Enter the member code on the Restored Rarity submission form. It is checked there. The 10% member discount does not stack with a referral-code discount. Banked referral credits on that code are separate. Whether they can raise the total above 10% is [to confirm].</p>' +
+      '<p>Enter the member code on the Restored Rarity submission form. It is checked there. The 10% member discount does not stack with a referral-code discount.</p>' +
+      capLine(cap) +
       '<div class="cw-actions"><a class="btn btn-outline" href="/#pricing">Restored Rarity services</a>' +
       (compact ? '<a class="btn btn-outline" href="#/profile">Open the member panel</a>' : '') +
       '</div></section>';
@@ -313,10 +328,9 @@
   function legalHtml() {
     return '<section class="cw-legal" id="legal">' +
       '<h2>Terms, disclaimer, and privacy</h2>' +
-      '<p class="cw-flag">[pending legal review]</p>' +
-      '<h3>Terms</h3><p>This wording is [pending legal review]. It is not a finished terms notice.</p>' +
-      '<h3>Disclaimer</h3><p>This wording is [pending legal review]. Card Watch is a place to browse and post cards. A result is not guaranteed.</p>' +
-      '<h3>Privacy</h3><p>This wording is [pending legal review]. Public postings are limited to the card, the city and ZIP, and the date. Emails, phone numbers, and street addresses are not shown there. The site privacy page is <a href="/privacy/">separate</a> and does not yet cover Card Watch.</p>' +
+      '<h3>Terms</h3><p>Browsing is free. Registration is ' + PRICE + ' ' + PERIOD + '.</p>' +
+      '<h3>Disclaimer</h3><p>Card Watch is a place to browse and post cards. A result is not guaranteed.</p>' +
+      '<h3>Privacy</h3><p>Public postings are limited to the card, the city and ZIP, and the date. Emails, phone numbers, and street addresses are not shown there. The site privacy page is <a href="/privacy/">separate</a>.</p>' +
       '</section>';
   }
 
@@ -393,7 +407,7 @@
       formFields(values.form) +
       '</div>' +
       '<div class="cw-actions"><button class="btn btn-primary" type="submit">Show the list</button></div>' +
-      '<p>Mile radii are [to confirm]. A region is the first three digits of the ZIP until then.</p>' +
+      '<p>A region is the first three digits of the ZIP.</p>' +
       '</form>';
   }
 
@@ -402,7 +416,7 @@
       paint(shell('profile', '<h1>You are signed in</h1><p class="cw-lede"><a href="#/profile">Go to your profile</a></p>'));
       return;
     }
-    const price = '<section class="cw-price" id="register-price"><p class="cw-kicker">Price</p><strong>' + PRICE + '</strong><p>' + PERIOD + ' for a shop or an individual. Alerts are included. There is no separate alerts fee. ' + CONFIRMED + '.</p><p>' + MEMBERSHIP + '</p></section>';
+    const price = '<section class="cw-price" id="register-price"><p class="cw-kicker">Price</p><strong>' + PRICE + '</strong><p>' + PERIOD + ' for a shop or an individual. Alerts are included. There is no separate alerts fee.</p><p>' + MEMBERSHIP + '</p></section>';
     if (reg.step === 'review') {
       paint(shell('', price +
         '<section class="cw-panel" id="register-review">' +
@@ -416,10 +430,10 @@
         '<div><dt>Billing</dt><dd>Billed monthly</dd></div>' +
         (reg.referral ? '<div><dt>Referral code</dt><dd>' + PUB.esc(reg.referral) + '</dd></div>' : '') +
         '</dl>' +
-        '<aside class="cw-pay" id="pay-placeholder"><p class="cw-kicker">Payment</p><p><strong>[payment setup to confirm]</strong></p><p>Nothing is charged here. The account is saved as pending payment.</p></aside>' +
+        '<aside class="cw-pay" id="pay-placeholder"><p class="cw-kicker">Payment</p><p>Nothing is charged here. The account is saved as pending payment.</p></aside>' +
         (reg.error ? '<p class="cw-error" role="alert">' + PUB.esc(reg.error) + '</p>' : '') +
         '<div class="cw-actions"><button class="btn btn-primary" type="button" id="cw-create"' + (reg.busy ? ' disabled' : '') + '>Create account</button><button class="btn btn-outline" type="button" id="cw-back">Back</button></div>' +
-        '<p>Registration is immediate. No one approves the account. ' + CONFIRMED + '. A new post stays hidden until an admin approves it.</p>' +
+        '<p>Your account is created right away. A new post stays hidden until it is approved.</p>' +
         '</section>'));
       return;
     }
@@ -439,10 +453,10 @@
       field('ZIP code', 'reg-zip', 'text', reg.zip, 'postal-code') +
       '</div>' +
       '<p>We use the city and ZIP as your region. A street address is not collected.</p>' +
-      '<div class="field"><label for="reg-referral">Referral code <span class="hint-inline">(optional)</span></label><input id="reg-referral" maxlength="20" autocomplete="off" value="' + PUB.esc(reg.referral) + '"><p>A friend\'s Card Watch referral code. Each successful referral earns them 5% credit. ' + CONFIRMED + '.</p></div>' +
+      '<div class="field"><label for="reg-referral">Referral code <span class="hint-inline">(optional)</span></label><input id="reg-referral" maxlength="20" autocomplete="off" value="' + PUB.esc(reg.referral) + '"><p>A friend\'s Card Watch referral code. Each successful referral earns them 5% credit.</p></div>' +
       (reg.error ? '<p class="cw-error" role="alert">' + PUB.esc(reg.error) + '</p>' : '') +
       '<div class="cw-actions"><button class="btn btn-primary" type="submit">Review registration</button></div>' +
-      '<p>Next is not a checkout. Payment setup is [payment setup to confirm]. Already registered? <a href="#/signin">Sign in</a></p>' +
+      '<p>Next is not a checkout. Already registered? <a href="#/signin">Sign in</a></p>' +
       '</form>' + legalHtml()));
   }
 
@@ -472,7 +486,7 @@
 
   async function renderPost() {
     if (!session) {
-      paint(shell('post', '<h1>Post a card</h1><p class="cw-lede">Sign in to post. <a href="#/signin">Sign in</a> or <a href="#/register">register</a>.</p><p>Registration is immediate. ' + CONFIRMED + '. A new post stays hidden until an admin approves it.</p>'));
+      paint(shell('post', '<h1>Post a card</h1><p class="cw-lede">Sign in to post. <a href="#/signin">Sign in</a> or <a href="#/register">register</a>.</p><p>A new post stays hidden until it is approved.</p>'));
       return;
     }
     let city = '';
@@ -488,14 +502,14 @@
       '<form class="cw-panel" id="post-form">' +
       '<p class="cw-kicker">Post</p><h1>Post a card</h1>' +
       '<p class="cw-lede">The public list keeps the card, the city and ZIP, and the date. A cert number stays on your account.</p>' +
-      '<p>Registration is immediate. ' + CONFIRMED + '. A new post stays hidden until an admin approves it for content and image appropriateness. You can post while payment is pending.</p>' +
+      '<p>A new post stays hidden until it is approved. You can post while payment is pending.</p>' +
       field('Card name', 'post-name', 'text', '', 'off') +
       '<div class="row2">' + field('Set', 'post-set', 'text', '', 'off', true) + field('Number', 'post-number', 'text', '', 'off', true) + '</div>' +
       '<fieldset class="field"><legend>Form</legend><div class="cw-choice">' +
       '<label class="delivery-option"><input type="radio" name="post-form" value="raw" checked><span>Raw</span></label>' +
       '<label class="delivery-option"><input type="radio" name="post-form" value="slab"><span>Slab</span></label>' +
       '</div></fieldset>' +
-      '<div class="field"><label for="post-cert">Cert number</label><input id="post-cert" maxlength="40" autocomplete="off"><p>A cert check with Card Hedge is [to confirm]. The cert number is not on the public list.</p></div>' +
+      '<div class="field"><label for="post-cert">Cert number</label><input id="post-cert" maxlength="40" autocomplete="off"><p>The cert number stays on your account. It is not on the public list.</p></div>' +
       '<div class="row2">' + field('City', 'post-city', 'text', city, 'address-level2') + field('ZIP code', 'post-zip', 'text', zip, 'postal-code') + '</div>' +
       '<section class="cw-price" id="post-addons"><h2>Add-ons</h2><p>Optional. Buy is not connected yet, so nothing on this form is charged.</p>' +
       addonPicker('priority', 'Priority placement') +
@@ -509,7 +523,7 @@
 
   async function renderAlerts() {
     if (!session) {
-      paint(shell('alerts', '<h1>Alerts</h1><p class="cw-lede"><a href="#/signin">Sign in</a> to keep a notice for a card.</p><p>Alerts are included in the ' + PRICE + ' membership. There is no separate alerts fee. ' + CONFIRMED + '. How a notice is sent is [to confirm].</p>'));
+      paint(shell('alerts', '<h1>Alerts</h1><p class="cw-lede"><a href="#/signin">Sign in</a> to keep a notice for a card.</p><p>Alerts are included in the ' + PRICE + ' membership. There is no separate alerts fee.</p>'));
       return;
     }
     paint(shell('alerts', '<h1>Alerts</h1><p class="cw-loading">Loading your notices…</p>'));
@@ -527,7 +541,7 @@
         : listHtml(notices, 'No matching postings for your notices yet.');
       paint(shell('alerts',
         '<h1>Alerts</h1>' +
-        '<p class="cw-lede">A notice stays on this page when a posting matches a card you are watching. Alerts are included in the ' + PRICE + ' membership. There is no separate alerts fee. ' + CONFIRMED + '. How that notice is sent is [to confirm].</p>' +
+        '<p class="cw-lede">A notice stays on this page when a posting matches a card you are watching. Alerts are included in the ' + PRICE + ' membership. There is no separate alerts fee.</p>' +
         '<form class="cw-panel" id="alert-form">' +
         '<h2>Watch a card</h2>' +
         field('Card name', 'alert-name', 'text', '', 'off') +
@@ -567,15 +581,16 @@
     };
   }
 
-  function creditsHtml(balance) {
+  function creditsHtml(balance, cap) {
     const amount = balance == null
       ? (session ? 'The balance could not be loaded.' : 'Sign in to see the amount banked on your code.')
       : (balance + '%');
     return '<section class="cw-block" id="cw-credits">' +
       '<h2>Banked referral credits</h2>' +
       '<p>Remaining: <strong id="credit-balance">' + PUB.esc(String(amount)) + '</strong></p>' +
-      '<p>Each successful referral earns 5% credit. Credits stack and apply to the next Restored Rarity order when the member code is entered. ' + CONFIRMED + '.</p>' +
-      '<p>The 10% member discount does not stack with a referral-code discount. Referral credits are separate. With the cap on, the total is the smaller of 10% plus credits and the cap, and leftover credit stays banked. With the cap off, the total is 10% plus credits. The cap is [to confirm].</p>' +
+      '<p>Each successful referral earns 5% credit. Credits stack and apply to the next Restored Rarity order when the member code is entered.</p>' +
+      '<p>The 10% member discount does not stack with a referral-code discount. Referral credits on your code are applied with it.</p>' +
+      capLine(cap) +
       '</section>';
   }
 
@@ -604,7 +619,7 @@
       paint(shell('profile',
         '<form class="cw-panel" id="finish-form">' +
         '<h1>Finish your profile</h1>' +
-        '<p>The account is saved as pending payment. Nothing is charged. <strong>[payment setup to confirm]</strong></p>' +
+        '<p>The account is saved as pending payment. Nothing is charged.</p>' +
         '<p><strong>' + PRICE + '</strong> ' + PERIOD + '</p>' +
         '<fieldset class="field"><legend>Who is registering?</legend><div class="cw-choice">' +
         kindChoice('shop', 'Shop') + kindChoice('individual', 'Individual') +
@@ -630,30 +645,35 @@
         '<button type="button" class="btn btn-outline" data-delete-post="' + PUB.esc(post.id) + '">Delete this posting</button></div></div>';
     }).join('');
     let creditBalance = '0';
+    let creditCap = discountCap;
     try {
       const credits = await request('/rest/v1/rpc/card_watch_my_credits', { method: 'POST', auth: true, body: {} });
       if (credits && credits.remaining_pct != null) creditBalance = String(credits.remaining_pct);
+      if (credits && Object.prototype.hasOwnProperty.call(credits, 'cap_pct')) {
+        creditCap = credits.cap_pct == null ? null : Number(credits.cap_pct);
+      }
     } catch (e) { creditBalance = null; }
     paint(shell('profile',
       '<p class="cw-kicker">Members</p><h1>' + PUB.esc(member.display_name) + '</h1>' +
-      '<section class="cw-pay"><p class="cw-kicker">Payment</p><p>Status: <strong>' + PUB.esc(member.payment_status) + '</strong></p><p><strong>[payment setup to confirm]</strong> The membership price is ' + PRICE + ' ' + PERIOD + '. Nothing has been charged.</p></section>' +
-      creditsHtml(creditBalance) +
+      '<section class="cw-pay"><p class="cw-kicker">Payment</p><p>Status: <strong>' + PUB.esc(member.payment_status) + '</strong></p><p>The membership price is ' + PRICE + ' ' + PERIOD + '. Nothing has been charged.</p></section>' +
+      creditsHtml(creditBalance, creditCap) +
       '<form class="cw-panel" id="profile-form">' +
       '<h2>Profile</h2>' +
       '<div class="field"><label for="logo-file">Logo</label><input id="logo-file" type="file" accept="image/jpeg,image/png,image/webp"><p>The logo is stored in a private folder for your account. It is not shown on the public list. JPG, PNG, or WebP, up to 2 MB.</p><img id="logo-preview" class="cw-logo-preview" alt="" hidden></div>' +
       '<p>Member discount code <strong id="member-discount-code">' + PUB.esc(member.member_discount_code || '') + '</strong> <button type="button" class="btn btn-outline" id="copy-member-code">Copy</button></p>' +
-      '<p>Enter this code in Card Watch member code on the Restored Rarity submission form. It is 10% off Restored Rarity services while the membership is active. The 10% does not stack with a referral-code discount. Banked referral credits on this code are applied on that order. Whether they can raise the total above 10% is [to confirm]. ' + CONFIRMED + '.</p>' +
+      '<p>Enter this code in Card Watch member code on the Restored Rarity submission form. It is 10% off Restored Rarity services while the membership is active. The 10% does not stack with a referral-code discount. Banked referral credits on this code are applied on that order.</p>' +
+      capLine(creditCap) +
       (member.payment_status === 'active'
         ? ''
-        : '<p>This code is saved. It works once the membership is active. confirmed by Scott Dec 17, 2026.</p>') +
+        : '<p>This code is saved. It works once the membership is active.</p>') +
       '<p>Referral code <strong id="referral-code">' + PUB.esc(profile.referral_code || '') + '</strong> <button type="button" class="btn btn-outline" id="copy-referral">Copy</button></p>' +
-      '<p>Each successful referral earns 5% credit on this code. ' + CONFIRMED + '. This is not the member discount code.</p>' +
+      '<p>Each successful referral earns 5% credit on this code. This is not the member discount code.</p>' +
       '<div class="field"><label for="bio">Short note</label><textarea id="bio" maxlength="500">' + PUB.esc(profile.bio || '') + '</textarea><p>This note stays on your account. It is not a public listing.</p></div>' +
       '<div class="row2">' + field('City', 'pro-city', 'text', member.city, 'address-level2') + field('ZIP code', 'pro-zip', 'text', member.zip, 'postal-code') + '</div>' +
       '<p id="profile-error" class="cw-error" role="alert" hidden></p><p id="profile-ok" class="cw-ok" role="status" hidden></p>' +
       '<div class="cw-actions"><button class="btn btn-primary" type="submit">Save profile</button></div>' +
       '</form>' +
-      perkHtml(false) +
+      perkHtml(false, creditCap) +
       '<section class="cw-block"><h2>Your postings</h2>' +
       (posts ? '<div class="cw-list">' + posts + '</div>' : '<div class="cw-empty"><p>You have not posted a card yet.</p></div>') +
       '</section>'));
@@ -697,7 +717,7 @@
 
   async function renderReview() {
     const intro = '<p class="cw-kicker">Review</p><h1>Post review</h1>' +
-      '<p class="cw-lede">New posts stay hidden until an admin approves them for content and image appropriateness. ' + CONFIRMED + '.</p>';
+      '<p class="cw-lede">New posts stay hidden until an admin approves them.</p>';
     if (!session) {
       paint(shell('review', intro + '<p><a href="#/signin">Sign in</a> with a Restored Rarity admin account to approve or reject posts.</p>' + reviewTable([])));
       return;
@@ -810,7 +830,7 @@
     } catch (error) {
       reg.busy = false;
       const off = /signups not allowed|signup is disabled|signups are disabled/i.test(error.message || '');
-      reg.error = error.message + (off ? ' Public sign-ups are off until that setting is turned on. [to confirm]' : '');
+      reg.error = error.message + (off ? ' New accounts are not open yet.' : '');
       renderRegister();
     }
   }
@@ -1088,6 +1108,15 @@
     if (picker) updateAddon(picker);
   }
 
+  async function loadDiscountCap() {
+    if (!ready) return;
+    try {
+      const value = await request('/rest/v1/rpc/card_watch_discount_cap', { method: 'POST', body: {} });
+      if (value == null) discountCap = null;
+      else if (Number.isFinite(Number(value))) discountCap = Number(value);
+    } catch (e) { /* default 10 matches card_watch_settings until that function is available */ }
+  }
+
   async function loadAddonPrices() {
     if (!ready) return;
     try {
@@ -1105,5 +1134,5 @@
   root.addEventListener('change', onAddonChange);
   root.addEventListener('input', onAddonChange);
   window.addEventListener('hashchange', render);
-  loadAddonPrices().then(refreshIfNeeded).then(render, render);
+  loadAddonPrices().then(loadDiscountCap).then(refreshIfNeeded).then(render, render);
 })();

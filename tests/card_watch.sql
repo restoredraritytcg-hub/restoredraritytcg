@@ -181,6 +181,14 @@ end $$;
 
 -- Member discount on a submission. Skipped when this file is run without the portal schema.
 select set_config('request.jwt.claims', '', true);
+set local role anon;
+do $$
+begin
+  if public.card_watch_discount_cap() <> 10 then
+    raise exception 'anon cap was %', public.card_watch_discount_cap();
+  end if;
+end $$;
+reset role;
 do $$
 declare
   v_code text;
@@ -287,6 +295,9 @@ begin
     raise exception 'capped credit was consumed';
   end if;
   update public.card_watch_settings set value = 'null'::jsonb where key = 'discount_cap_pct';
+  if public.card_watch_discount_cap() is not null then
+    raise exception 'null cap was still set';
+  end if;
   result := public.intake_submit(jsonb_build_object(
     'name', 'Buyer', 'email', 'buyer-nocap@example.com',
     'card_watch_code', (select member_discount_code from public.card_watch_members

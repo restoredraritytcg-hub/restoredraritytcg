@@ -889,11 +889,13 @@ end $$;
 
 revoke all on function public.card_watch_credit_balance(uuid) from public, anon, authenticated;
 revoke all on function public.card_watch_discount_cap() from public, anon, authenticated;
+-- The page reads only this number. Null means no cap line. [to confirm] whether credits can pass 10%.
 revoke all on function public.card_watch_earn_referral(text, uuid, uuid) from public, anon, authenticated;
 revoke all on function public.card_watch_record_referral(text) from public, anon, authenticated;
 revoke all on function public.card_watch_my_credits() from public, anon, authenticated;
 grant execute on function public.card_watch_record_referral(text) to authenticated;
 grant execute on function public.card_watch_my_credits() to authenticated;
+grant execute on function public.card_watch_discount_cap() to anon, authenticated;
 
 -- The sheet quote reads the percent intake_submit already stored. It does not
 -- return a name, email, or the member code.
