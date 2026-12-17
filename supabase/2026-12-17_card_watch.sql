@@ -18,7 +18,12 @@ create table if not exists public.card_watch_members (
   display_name    text not null check (char_length(btrim(display_name)) between 1 and 80),
   city            text not null check (char_length(btrim(city)) between 1 and 80),
   zip             text not null check (zip ~ '^[0-9]{5}$'),
-  payment_status  text not null default 'pending' check (payment_status in ('pending', 'active', 'canceled')),
+  -- [to confirm] pending, active, canceled, or lapsed. The member discount
+  -- works only while this is active.
+  payment_status  text not null default 'pending' check (payment_status in ('pending', 'active', 'canceled', 'lapsed')),
+  -- [to confirm] separate from card_watch_profiles.referral_code. CW- plus
+  -- 6 unambiguous letters (no 0, O, 1, I, or L). Set on insert.
+  member_discount_code text,
   created_at      timestamptz not null default now(),
   updated_at      timestamptz not null default now()
 );
@@ -90,17 +95,49 @@ create index if not exists card_watch_alerts_user_idx on public.card_watch_alert
 
 -- --------------------------------------------------------------------- guards
 
+-- [to confirm] CW-XXXXXX, unambiguous uppercase, unique, not the referral code.
+create or replace function public.card_watch_member_code()
+returns text
+language plpgsql
+volatile
+security definer
+set search_path = public
+as $$
+declare
+  alphabet constant text := 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  code text;
+  i int;
+  n int;
+begin
+  for n in 1..12 loop
+    code := 'CW-';
+    for i in 1..6 loop
+      code := code || substr(alphabet, 1 + (get_byte(gen_random_bytes(1), 0) % length(alphabet)), 1);
+    end loop;
+    if not exists (
+      select 1 from public.card_watch_members m where m.member_discount_code = code
+    ) then
+      return code;
+    end if;
+  end loop;
+  raise exception 'could not generate a member discount code';
+end $$;
+
 create or replace function public.card_watch_touch_member()
 returns trigger
 language plpgsql
+security definer
 set search_path = public
 as $$
 begin
   if tg_op = 'INSERT' then
     new.payment_status := 'pending';
+    -- Always generate. A signed-in user cannot choose the discount code.
+    new.member_discount_code := public.card_watch_member_code();
   elsif (select auth.uid()) is not null then
     new.payment_status := old.payment_status;
     new.user_id := old.user_id;
+    new.member_discount_code := old.member_discount_code;
   end if;
   if (select auth.uid()) is not null then
     new.user_id := (select auth.uid());
@@ -201,6 +238,7 @@ create trigger card_watch_touch_alert
   before insert or update on public.card_watch_alerts
   for each row execute function public.card_watch_touch_alert();
 
+revoke all on function public.card_watch_member_code() from public, anon, authenticated;
 revoke all on function public.card_watch_touch_member() from public, anon, authenticated;
 revoke all on function public.card_watch_touch_profile() from public, anon, authenticated;
 revoke all on function public.card_watch_touch_posting() from public, anon, authenticated;
@@ -480,3 +518,170 @@ create policy card_watch_logo_delete on storage.objects
     bucket_id = 'card-watch-logos'
     and name ~ ('^' || (select auth.uid())::text || '/logo\.(jpg|jpeg|png|webp)$')
   );
+
+-- --------------------------------------------------------------------- member discount
+-- [to confirm] A second code, not the profile referral code. Generated when
+-- the member row is created. Not readable by the public. 10% while the
+-- membership is active. It does not stack with the referral discount.
+
+alter table public.card_watch_members drop constraint if exists card_watch_members_payment_status_check;
+alter table public.card_watch_members add constraint card_watch_members_payment_status_check
+  check (payment_status in ('pending', 'active', 'canceled', 'lapsed'));
+
+alter table public.card_watch_members add column if not exists member_discount_code text;
+
+update public.card_watch_members
+   set member_discount_code = public.card_watch_member_code()
+ where member_discount_code is null;
+
+alter table public.card_watch_members alter column member_discount_code set not null;
+
+alter table public.card_watch_members drop constraint if exists card_watch_members_member_discount_code_check;
+alter table public.card_watch_members add constraint card_watch_members_member_discount_code_check
+  check (member_discount_code ~ '^CW-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$');
+
+create unique index if not exists card_watch_members_member_discount_code_key
+  on public.card_watch_members (member_discount_code);
+
+comment on column public.card_watch_members.member_discount_code is
+  'Card Watch member discount for Restored Rarity services. Not the referral code. [to confirm]';
+
+-- One code in, a yes/no and a discount string out. Does not return a name,
+-- email, or the rest of the member row. [to confirm]
+create or replace function public.card_watch_member_offer(p_code text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_code text := upper(trim(coalesce(p_code, '')));
+  v_status text;
+begin
+  if v_code = '' then
+    return jsonb_build_object('apply', false);
+  end if;
+  if v_code !~ '^CW-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$' then
+    return jsonb_build_object(
+      'apply', false,
+      'error', 'That Card Watch member code isn''t recognized. Check the code, or leave the field blank.'
+    );
+  end if;
+  select payment_status into v_status
+    from public.card_watch_members
+   where member_discount_code = v_code;
+  if not found then
+    return jsonb_build_object(
+      'apply', false,
+      'error', 'That Card Watch member code isn''t recognized. Check the code, or leave the field blank.'
+    );
+  end if;
+  -- [to confirm] pending, lapsed, and canceled are not active.
+  if v_status is distinct from 'active' then
+    return jsonb_build_object(
+      'apply', false,
+      'error', 'That Card Watch membership isn''t active, so the member discount can''t be applied. You can submit without the code.'
+    );
+  end if;
+  -- [to confirm] 10%. The member code takes precedence over a referral code.
+  return jsonb_build_object('apply', true, 'discount', '10%', 'code', v_code);
+end $$;
+
+revoke all on function public.card_watch_member_offer(text) from public;
+grant execute on function public.card_watch_member_offer(text) to anon, authenticated;
+
+-- Recorded on the submission by intake_submit. Empty when no member code was used.
+do $$
+begin
+  if to_regclass('public.submissions') is null then
+    return;
+  end if;
+  execute 'alter table public.submissions add column if not exists card_watch_code text not null default ''''';
+  execute 'alter table public.submissions add column if not exists card_watch_discount text not null default ''''';
+end $$;
+
+do $$
+begin
+  if to_regclass('public.submissions') is null then
+    return;
+  end if;
+  execute $c$comment on column public.submissions.card_watch_code is
+    'Card Watch member code accepted for this submission. Empty when none was used. [to confirm]'$c$;
+  execute $c$comment on column public.submissions.card_watch_discount is
+    'Discount applied from the member code, such as 10%. Empty when the code was not used. Not stacked with a referral discount. [to confirm]'$c$;
+end $$;
+
+-- Replaces the intake function above once Card Watch codes exist. The client
+-- sends the code only. This function decides the discount.
+create or replace function public.intake_submit(p jsonb)
+returns jsonb language plpgsql volatile security definer set search_path = public as $$
+declare
+  v_email text := nullif(lower(trim(p ->> 'email')), '');
+  c public.customers; s public.submissions; card jsonb; n int := 0;
+  v_card uuid; v_ids jsonb := '[]'::jsonb;
+  v_offer jsonb := public.card_watch_member_offer(p ->> 'card_watch_code');
+  v_code text := '';
+  v_discount text := '';
+  v_referral text := upper(trim(coalesce(p ->> 'referral_code', '')));
+  v_notes text;
+begin
+  if coalesce(trim(p ->> 'name'), '') = '' then raise exception 'name required'; end if;
+  if jsonb_typeof(p -> 'cards') <> 'array' or jsonb_array_length(p -> 'cards') = 0 then
+    raise exception 'at least one card required';
+  end if;
+  if jsonb_array_length(p -> 'cards') > 100 then raise exception 'too many cards'; end if;
+  -- Ignore any discount amount in the payload. [to confirm]
+  if coalesce(v_offer ->> 'error', '') <> '' then
+    raise exception '%', v_offer ->> 'error';
+  end if;
+  if coalesce((v_offer ->> 'apply')::boolean, false) then
+    v_code := v_offer ->> 'code';
+    v_discount := v_offer ->> 'discount';
+  end if;
+
+  if v_email is not null then
+    select * into c from public.customers where lower(email) = v_email;
+  end if;
+  if c.id is null then
+    insert into public.customers (name, email, phone)
+      values (left(trim(p ->> 'name'), 120), v_email, left(nullif(trim(p ->> 'phone'), ''), 40))
+      returning * into c;
+  else
+    update public.customers set
+      phone = coalesce(phone, left(nullif(trim(p ->> 'phone'), ''), 40))
+      where id = c.id returning * into c;
+  end if;
+
+  v_notes := left(coalesce(p ->> 'intake_info', ''), 3500);
+  if v_discount <> '' then
+    v_notes := left(v_notes || E'\nCard Watch member discount: ' || v_code || ' ' || v_discount ||
+      case when v_referral <> ''
+        then E'\nReferral discount was not added because the member code takes precedence.'
+        else '' end, 4000);
+  end if;
+
+  insert into public.submissions (
+    customer_id, status, service, customer_notes, internal_notes, card_watch_code, card_watch_discount
+  ) values (
+    c.id, 'submitted', left(coalesce(p ->> 'service', ''), 200),
+    left(coalesce(p ->> 'notes', ''), 4000), v_notes, v_code, v_discount
+  ) returning * into s;
+
+  for card in select * from jsonb_array_elements(p -> 'cards') loop
+    n := n + 1;
+    insert into public.cards (submission_id, card_number, name, details, status, customer_notes, service, grading, grade_level)
+      values (s.id, n, left(coalesce(card ->> 'name', ''), 200), left(coalesce(card ->> 'details', ''), 300),
+              'submitted', left(coalesce(card ->> 'notes', ''), 2000), left(coalesce(card ->> 'service', ''), 300),
+              case when card ->> 'grading' in ('PSA', 'CGC', 'BGS', 'TAG', 'Not sure yet') then card ->> 'grading' else '' end,
+              left(coalesce(card ->> 'grade_level', ''), 60))
+      returning id into v_card;
+    v_ids := v_ids || to_jsonb(v_card);
+  end loop;
+
+  return jsonb_build_object(
+    'code', s.code, 'token', c.share_token, 'storage_key', c.storage_key,
+    'cards', n, 'card_ids', v_ids,
+    'card_watch_code', v_code, 'card_watch_discount', v_discount
+  );
+end $$;

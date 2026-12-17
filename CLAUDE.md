@@ -691,6 +691,12 @@ arrow keys (Alt = outer marker), save, or reset to auto.
     in `RUN-NEXT-in-Supabase.sql`, so it is not in the paste-and-run queue. Do not run it, and do not turn on
     public sign-ups, until Scott confirms the open questions. The live project still has public sign-ups off,
     so a registration attempt cannot finish until that setting changes.
+    Same draft: each member also gets a separate discount code (`CW-` plus 6 unambiguous
+    characters), distinct from the referral code. It is shown on the profile. The submission
+    form has an optional Card Watch member code field. `intake_submit` checks it and records
+    the code and a 10% discount only while the membership is active. A referral code is not
+    added on top. These rules are marked [to confirm]. The SQL is still only in the dated file
+    and `schema.sql`, not in `RUN-NEXT`, and it has not been run on the live database.
 
 **Keep this file current:** the owner wants this Status section updated whenever a step is finished or a
 next step is decided — do it as part of the work, without being asked.

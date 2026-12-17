@@ -487,7 +487,7 @@
 
   async function loadAccount() {
     const id = session.user.id;
-    const members = await request('/rest/v1/card_watch_members?user_id=eq.' + id + '&select=id,kind,display_name,city,zip,payment_status', { auth: true });
+    const members = await request('/rest/v1/card_watch_members?user_id=eq.' + id + '&select=id,kind,display_name,city,zip,payment_status,member_discount_code', { auth: true });
     const profiles = await request('/rest/v1/card_watch_profiles?user_id=eq.' + id + '&select=id,logo_path,referral_code,bio', { auth: true });
     const posts = await request('/rest/v1/card_watch_postings?user_id=eq.' + id + '&select=id,card_name,set_name,card_number,form,city,zip,cert_no,priority,nationwide,created_at&order=created_at.desc', { auth: true });
     return {
@@ -546,8 +546,13 @@
       '<form class="cw-panel" id="profile-form">' +
       '<h2>Profile</h2>' +
       '<div class="field"><label for="logo-file">Logo</label><input id="logo-file" type="file" accept="image/jpeg,image/png,image/webp"><p>The logo is stored in a private folder for your account. It is not shown on the public list. JPG, PNG, or WebP, up to 2 MB.</p><img id="logo-preview" class="cw-logo-preview" alt="" hidden></div>' +
+      '<p>Member discount code <strong id="member-discount-code">' + PUB.esc(member.member_discount_code || '') + '</strong> <button type="button" class="btn btn-outline" id="copy-member-code">Copy</button></p>' +
+      '<p>Enter this code in Card Watch member code on the Restored Rarity submission form. It is 10% off Restored Rarity services while the membership is active, and it does not combine with a referral code. [to confirm]</p>' +
+      (member.payment_status === 'active'
+        ? ''
+        : '<p>This code is saved. It works once the membership is active. [to confirm]</p>') +
       '<p>Referral code <strong id="referral-code">' + PUB.esc(profile.referral_code || '') + '</strong> <button type="button" class="btn btn-outline" id="copy-referral">Copy</button></p>' +
-      '<p>The referral reward is [to confirm].</p>' +
+      '<p>The referral reward is [to confirm]. This is not the member discount code.</p>' +
       '<div class="field"><label for="bio">Short note</label><textarea id="bio" maxlength="500">' + PUB.esc(profile.bio || '') + '</textarea><p>This note stays on your account. It is not a public listing.</p></div>' +
       '<div class="row2">' + field('City', 'pro-city', 'text', member.city, 'address-level2') + field('ZIP code', 'pro-zip', 'text', member.zip, 'postal-code') + '</div>' +
       '<p id="profile-error" class="cw-error" role="alert" hidden></p><p id="profile-ok" class="cw-ok" role="status" hidden></p>' +
@@ -899,9 +904,10 @@
       createAccount();
       return;
     }
-    if (target.id === 'copy-referral') {
-      const code = document.getElementById('referral-code');
-      if (code && navigator.clipboard) navigator.clipboard.writeText(code.textContent || '');
+    if (target.id === 'copy-referral' || target.id === 'copy-member-code') {
+      const code = document.getElementById(target.id === 'copy-member-code' ? 'member-discount-code' : 'referral-code');
+      const text = code ? (code.textContent || '').trim() : '';
+      if (text && navigator.clipboard) navigator.clipboard.writeText(text);
       return;
     }
     const alertId = target.getAttribute('data-delete-alert');

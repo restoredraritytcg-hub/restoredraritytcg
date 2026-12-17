@@ -253,6 +253,9 @@ function doPost(e) {
       var timestamp = new Date();
       refCode = String(record.referralCode || '').trim().toUpperCase();
       refValid = refCode && isValidReferralCode(refCode);
+      // [to confirm] An active member code is 10% and takes the place of the referral discount.
+      var cw = cardWatchOffer_(record.cardWatchCode);
+      if (cw.apply && cw.discount === '10%') refValid = false;
       ref = refFromId_(record.id || '');
       var firstStage = STAGES[0];
 
@@ -274,7 +277,21 @@ function doPost(e) {
         writeCardSetInfo_(cardSheet, cardSheet.getLastRow(), card);
         logHistory_(record.id || '', i + 1, card.card || '', firstStage, 'Submitted on website');
       });
+      if (cw.apply && cw.discount === '10%') {
+        try {
+          var discCol = quoteCol_(subSheet, 'Your Discount');
+          subSheet.getRange(subSheet.getLastRow(), discCol).setNumberFormat('@').setValue(cw.discount);
+        } catch (err) { console.error('Card Watch discount column failed: ' + err); }
+      }
       try { quote = recalcQuote_(record.id || ''); } catch (err) { console.error('Quote failed: ' + err); }
+      if (cw.apply && cw.discount === '10%') {
+        try {
+          var notesCol = quoteCol_(subSheet, 'Quote Notes');
+          var prevNotes = String(subSheet.getRange(subSheet.getLastRow(), notesCol).getValue() || '');
+          var cwNote = 'Card Watch member code ' + cw.code + ': ' + cw.discount + '. Referral discount was not added.';
+          subSheet.getRange(subSheet.getLastRow(), notesCol).setValue(prevNotes ? prevNotes + '\n' + cwNote : cwNote);
+        } catch (err) { console.error('Card Watch quote note failed: ' + err); }
+      }
     } finally {
       lock.releaseLock();
     }
@@ -1136,6 +1153,33 @@ function quotePricingFrom_(pr) {
   };
 }
 function referralPctText_() { return Math.round(quotePricing_().referralRate * 100) + '%'; }
+
+/** Asks Supabase whether a Card Watch member code is active. The discount
+ *  string comes back from the database. A missing function or a network
+ *  error does not apply a discount. [to confirm] */
+function cardWatchOffer_(code) {
+  code = String(code || '').trim().toUpperCase();
+  if (!code) return { apply: false };
+  if (typeof SUPABASE_URL !== 'string' || typeof SUPABASE_KEY !== 'string' || !SUPABASE_URL || !SUPABASE_KEY) {
+    return { apply: false };
+  }
+  try {
+    var res = UrlFetchApp.fetch(SUPABASE_URL + '/rest/v1/rpc/card_watch_member_offer', {
+      method: 'post',
+      contentType: 'application/json',
+      headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY },
+      payload: JSON.stringify({ p_code: code }),
+      muteHttpExceptions: true
+    });
+    if (res.getResponseCode() >= 300) return { apply: false };
+    var body = JSON.parse(res.getContentText() || '{}');
+    if (!body || body.apply !== true || body.discount !== '10%') return { apply: false };
+    return { apply: true, discount: '10%', code: String(body.code || code) };
+  } catch (err) {
+    console.error('Card Watch code check failed: ' + err);
+    return { apply: false };
+  }
+}
 
 /** Pure pricing math (no sheet access).
  *  cards: [{num, card, service, value, status, override}]

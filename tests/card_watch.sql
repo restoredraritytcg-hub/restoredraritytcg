@@ -27,18 +27,25 @@ declare
   status text;
   owner uuid;
   code text;
+  dcode text;
 begin
   select payment_status, user_id into status, owner from public.card_watch_members;
   if status <> 'pending' then raise exception 'payment status was %', status; end if;
   if owner <> 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' then raise exception 'owner was rewritten to %', owner; end if;
   select referral_code into code from public.card_watch_profiles;
   if code !~ '^CW-[A-Z0-9]{8}$' then raise exception 'referral code %', code; end if;
+  select member_discount_code into dcode from public.card_watch_members;
+  if dcode !~ '^CW-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$' then
+    raise exception 'member discount code %', dcode;
+  end if;
+  if dcode = code then raise exception 'member discount code reused the referral code'; end if;
   if (select count(*) from public.card_watch_postings where cert_no like 'SECRET%') <> 2 then
     raise exception 'owner could not read the private cert';
   end if;
 end $$;
 
-update public.card_watch_members set payment_status = 'active', display_name = 'Shop A renamed';
+update public.card_watch_members
+   set payment_status = 'active', display_name = 'Shop A renamed', member_discount_code = 'CW-AAAAAA';
 do $$
 begin
   if (select payment_status from public.card_watch_members) <> 'pending' then
@@ -46,6 +53,9 @@ begin
   end if;
   if (select display_name from public.card_watch_members) <> 'Shop A renamed' then
     raise exception 'member could not edit their own name';
+  end if;
+  if (select member_discount_code from public.card_watch_members) = 'CW-AAAAAA' then
+    raise exception 'member changed their own discount code';
   end if;
 end $$;
 
@@ -158,6 +168,91 @@ begin
   end if;
   if (select cert_no from public.card_watch_postings where card_name = 'Example Card') <> 'SECRET-CERT' then
     raise exception 'cert changed';
+  end if;
+end $$;
+
+-- Member discount on a submission. Skipped when this file is run without the portal schema.
+select set_config('request.jwt.claims', '', true);
+do $$
+declare
+  v_code text;
+  result jsonb;
+  notes text;
+  discount text;
+begin
+  if to_regclass('public.submissions') is null or to_regproc('public.intake_submit') is null then
+    return;
+  end if;
+  select member_discount_code into v_code
+    from public.card_watch_members
+   where user_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+
+  begin
+    perform public.intake_submit(jsonb_build_object(
+      'name', 'Buyer', 'email', 'buyer-pending@example.com', 'card_watch_code', v_code,
+      'cards', jsonb_build_array(jsonb_build_object('name', 'Card'))
+    ));
+    raise exception 'pending membership was accepted';
+  exception when others then
+    if sqlerrm not like '%isn''t active%' then raise; end if;
+  end;
+
+  update public.card_watch_members set payment_status = 'active' where member_discount_code = v_code;
+  result := public.intake_submit(jsonb_build_object(
+    'name', 'Buyer', 'email', 'buyer-active@example.com',
+    'card_watch_code', lower(v_code), 'referral_code', 'FRIEND', 'discount', '50%',
+    'cards', jsonb_build_array(jsonb_build_object('name', 'Card'))
+  ));
+  if result ->> 'card_watch_discount' <> '10%' then
+    raise exception 'applied discount was %', result ->> 'card_watch_discount';
+  end if;
+  if result ->> 'card_watch_code' <> v_code then
+    raise exception 'recorded code was %', result ->> 'card_watch_code';
+  end if;
+  select card_watch_discount, internal_notes into discount, notes
+    from public.submissions where code = result ->> 'code';
+  if discount <> '10%' then raise exception 'stored discount %', discount; end if;
+  if notes not like '%takes precedence%' then raise exception 'precedence note missing: %', notes; end if;
+  if notes like '%50%' then raise exception 'client discount was stored'; end if;
+
+  update public.card_watch_members set payment_status = 'canceled' where member_discount_code = v_code;
+  begin
+    perform public.intake_submit(jsonb_build_object(
+      'name', 'Buyer', 'email', 'buyer-canceled@example.com', 'card_watch_code', v_code,
+      'cards', jsonb_build_array(jsonb_build_object('name', 'Card'))
+    ));
+    raise exception 'canceled membership was accepted';
+  exception when others then
+    if sqlerrm not like '%isn''t active%' then raise; end if;
+  end;
+
+  update public.card_watch_members set payment_status = 'lapsed' where member_discount_code = v_code;
+  begin
+    perform public.intake_submit(jsonb_build_object(
+      'name', 'Buyer', 'email', 'buyer-lapsed@example.com', 'card_watch_code', v_code,
+      'cards', jsonb_build_array(jsonb_build_object('name', 'Card'))
+    ));
+    raise exception 'lapsed membership was accepted';
+  exception when others then
+    if sqlerrm not like '%isn''t active%' then raise; end if;
+  end;
+
+  begin
+    perform public.intake_submit(jsonb_build_object(
+      'name', 'Buyer', 'email', 'buyer-unknown@example.com', 'card_watch_code', 'CW-ZZZZZ9',
+      'cards', jsonb_build_array(jsonb_build_object('name', 'Card'))
+    ));
+    raise exception 'unknown code was accepted';
+  exception when others then
+    if sqlerrm not like '%isn''t recognized%' then raise; end if;
+  end;
+
+  result := public.intake_submit(jsonb_build_object(
+    'name', 'Buyer', 'email', 'buyer-blank@example.com',
+    'cards', jsonb_build_array(jsonb_build_object('name', 'Card'))
+  ));
+  if coalesce(result ->> 'card_watch_discount', 'x') <> '' then
+    raise exception 'blank code stored a discount';
   end if;
 end $$;
 

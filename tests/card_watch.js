@@ -96,6 +96,19 @@ assert.ok(page.includes('https://10pointstudios.com/?utm_source=restoredrarity&a
 assert.strictEqual((page.match(/\$\d+(?:\.\d+)?/g) || []).filter((n) => n !== '$9.99').length, 0);
 assert.ok(read('index.html').includes('href="/card-watch/"'));
 assert.ok(read('card-watch/app.js').includes("'/rest/v1/rpc/card_watch_browse'"));
+assert.ok(read('card-watch/app.js').includes('member_discount_code'));
+assert.ok(read('card-watch/app.js').includes('id="copy-member-code"'));
+assert.ok(read('card-watch/app.js').includes('Enter this code in Card Watch member code'));
+assert.ok(sql.includes('member_discount_code'));
+assert.ok(sql.includes('card_watch_member_offer'));
+assert.ok(sql.includes('card_watch_discount'));
+assert.ok(sql.includes("v_discount := v_offer ->> 'discount'"));
+assert.ok(sql.includes('takes precedence'));
+assert.strictEqual(sql.includes("p ->> 'discount'"), false);
+assert.ok(read('index.html').includes('id="f-card-watch"'));
+assert.ok(read('index.html').includes('card_watch_code: cardWatchCode'));
+assert.ok(read('apps-script/Code.gs').includes('function cardWatchOffer_'));
+assert.ok(read('apps-script/Code.gs').includes("cw.discount === '10%'"));
 assert.ok(read('card-watch/index.html').includes('/portal/config.js'));
 assert.strictEqual(read('card-watch/app.js').includes('supabase-js'), false);
 
