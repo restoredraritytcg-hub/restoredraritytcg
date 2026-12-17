@@ -321,6 +321,7 @@
         <a href="#news" id="nav-news" hidden>News</a>
         <a href="#about">About</a>
         <a href="#gallery">Gallery</a>
+        <a href="/card-watch/">Card Watch</a>
         <a href="#pricing">Pricing</a>
         <a href="#submit">Submit</a>
         <a href="#track">Track</a>
@@ -831,6 +832,12 @@
           <input type="text" id="f-referral" placeholder="e.g. CODE123" autocapitalize="characters">
           <div class="referral-msg" id="referral-msg"></div>
         </div>
+        <div class="field">
+          <label for="f-card-watch">Card Watch member code <span class="hint-inline">(optional)</span></label>
+          <input type="text" id="f-card-watch" placeholder="CW-XXXXXX" maxlength="9" autocapitalize="characters" autocomplete="off" spellcheck="false">
+          <div class="referral-msg" id="card-watch-msg"></div>
+          <div class="detail-hint" id="card-watch-hint">Enter the code from your Card Watch profile. It is checked when you submit, and it applies only while the membership is active. The 10% member discount does not stack with a referral code. Banked referral credits on that code are added on top.</div>
+        </div>
         </div>
         <div class="form-col form-col-cards">
         <div id="cards-container"></div>
@@ -1310,6 +1317,12 @@ const referralInput = document.getElementById('f-referral');
 const referralMsg = document.getElementById('referral-msg');
 function checkReferralInput(){
   const code = referralInput.value.trim().toUpperCase();
+  const memberCode = (document.getElementById('f-card-watch').value || '').trim();
+  if(memberCode){
+    referralMsg.textContent = 'A Card Watch member code is entered, so a referral-code discount is not added. Banked referral credits on that code are added on top.';
+    referralMsg.className = 'referral-msg';
+    return;
+  }
   if(!code){
     referralMsg.textContent = '';
     referralMsg.className = 'referral-msg';
@@ -1330,6 +1343,21 @@ function checkReferralInput(){
 }
 referralInput.addEventListener('input', checkReferralInput);
 referralInput.addEventListener('blur', checkReferralInput);
+const cardWatchInput = document.getElementById('f-card-watch');
+const cardWatchMsg = document.getElementById('card-watch-msg');
+function checkCardWatchInput(){
+  const code = cardWatchInput.value.trim().toUpperCase();
+  if(!code){
+    cardWatchMsg.textContent = '';
+    cardWatchMsg.className = 'referral-msg';
+  }else{
+    cardWatchMsg.textContent = 'This code is checked when you submit. It is 10% off while the membership is active, and it is used instead of a referral-code discount. Banked referral credits on the code are added on top.';
+    cardWatchMsg.className = 'referral-msg';
+  }
+  checkReferralInput();
+}
+cardWatchInput.addEventListener('input', checkCardWatchInput);
+cardWatchInput.addEventListener('blur', checkCardWatchInput);
 
 /* ---------- Upcoming shows (edit here to add/remove shows) ---------- */
 /* date: "YYYY-MM-DD" (start date), endDate: "YYYY-MM-DD" (optional, for multi-day shows),
@@ -2508,6 +2536,8 @@ async function portalIntake(payload){
       return data;
     }catch(err){
       console.error(`Portal intake attempt ${attempt} failed:`, err);
+      // A member-code refusal is the answer. Don't submit the order without it.
+      if(err && /Card Watch member/.test(String(err.message || ''))) throw err;
       // Only connection failures are worth retrying; a refusal from the database won't change.
       if(!(err instanceof TypeError) || attempt === 3) break;
       await portalWait(1500 * attempt);
@@ -2572,6 +2602,7 @@ form.addEventListener('submit', async (e) => {
   const address = document.getElementById('f-address').value.trim();
   const insuredShipping = document.getElementById('f-insured').checked;
   const referralCode = document.getElementById('f-referral').value.trim().toUpperCase();
+  const cardWatchCode = document.getElementById('f-card-watch').value.trim().toUpperCase();
 
   const cardEls = [...cardsContainer.querySelectorAll('.card-entry')];
   const cards = [];
@@ -2648,15 +2679,20 @@ form.addEventListener('submit', async (e) => {
 
   /* Portal first: its code (RR-1042) becomes the reference everywhere. If the
      portal isn't set up or is unreachable, fall back to a random reference. */
-  const portal = await portalIntake({
+  let portal;
+  try{
+    portal = await portalIntake({
     name, email, phone,
     service: [...new Set(cards.map(c => c.service))].join('; '),
     notes: '',
+    referral_code: referralCode,
+    card_watch_code: cardWatchCode,
     intake_info: [
       `Delivery: ${deliveryMethod}`,
       deliveryMethod === 'Ship' && address ? `Return address: ${address}` : '',
       deliveryMethod === 'Ship' ? `Insured return shipping: ${insuredShipping ? 'Yes' : 'No'}` : '',
-      referralCode ? `Referral code: ${referralCode}` : ''
+      referralCode ? `Referral code: ${referralCode}` : '',
+      cardWatchCode ? `Card Watch member code: ${cardWatchCode}` : ''
     ].filter(Boolean).join('\n'),
     cards: cards.map(c => ({
       name: c.card, details: [c.set, c.cardNo, c.year].filter(Boolean).join(' · '), service: c.service, grading: c.grading,
@@ -2664,6 +2700,20 @@ form.addEventListener('submit', async (e) => {
       notes: [`Service: ${c.service}`, c.value ? `NM value: $${c.value.replace(/^\$/, '')}` : '', c.notes].filter(Boolean).join('\n')
     }))
   });
+  }catch(err){
+    formMsg.textContent = err && err.message ? err.message : 'The Card Watch member code could not be checked.';
+    formMsg.className = 'form-msg err';
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'SUBMIT CARD(S)';
+    return;
+  }
+  if(cardWatchCode && (!portal || !/^\d+(?:\.\d+)?%$/.test(String(portal.card_watch_discount || '')))){
+    formMsg.textContent = 'The Card Watch member code could not be checked. Nothing was submitted. Please try again.';
+    formMsg.className = 'form-msg err';
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'SUBMIT CARD(S)';
+    return;
+  }
 
   let id;
   if(portal){
@@ -2676,6 +2726,7 @@ form.addEventListener('submit', async (e) => {
   }
   const record = {
     id, name, email, phone, deliveryMethod, address, insuredShipping, referralCode,
+    cardWatchCode: cardWatchCode && portal && /^\d+(?:\.\d+)?%$/.test(String(portal.card_watch_discount || '')) ? portal.card_watch_code : '',
     cards,
     agreedToTerms: true,
     status: 'New',
@@ -2727,6 +2778,7 @@ form.addEventListener('submit', async (e) => {
     resetTerms();
     referralMsg.textContent = '';
     referralMsg.className = 'referral-msg';
+    if(cardWatchMsg){ cardWatchMsg.textContent = ''; cardWatchMsg.className = 'referral-msg'; }
     updateDeliveryUI();
     cardsContainer.innerHTML = '';
     Object.keys(cardEntries).forEach(k => delete cardEntries[k]);

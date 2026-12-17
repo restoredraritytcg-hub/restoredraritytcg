@@ -675,6 +675,89 @@ arrow keys (Alt = outer marker), save, or reset to auto.
     (`ASSET_VERSION`, `rr-asset`, and `?v=` on local JS/CSS), up from `20261201b`. No Supabase SQL and no
     Apps Script paste. **Owner step:** review and merge the draft PR when this should go live.
 
+35. **Built Dec 17, 2026 (draft PR, not merged, SQL not run):** Card Watch at `/card-watch/`.
+    Free browsing by ZIP, by the first three ZIP digits, or nationwide. Shops and individuals register at
+    $4.99 per month, billed monthly. Registration creates a profile with `payment_status` pending. Checkout is a
+    visible placeholder, `[payment setup to confirm]`. Alerts are included in the $4.99 membership.
+    There is no separate alerts fee. That is confirmed by Scott Dec 17, 2026. How a notice is sent is
+    still `[to confirm]`. Add-on prices are $1.25 per day, 5 days $4.99, 15 days $13.99, and 30 days $25.99,
+    confirmed by Scott Dec 17, 2026. The same list is used for both priority posts and nationwide promotion,
+    confirmed by Scott Dec 17, 2026. Buy stays "Coming soon" until the Stripe env vars below are set. Profiles have a private
+    logo upload and a referral code. Members see
+    10% off Restored Rarity services. How they claim it, by entering their member code on the
+    submission form, is confirmed by Scott Dec 17, 2026. The page says registration helps
+    widen the search. It does not say a card will be located. Public rows are the card, the city and ZIP, and
+    the date. The detective-hat mascot is `card-watch/card-watch-logo.png`, confirmed by Scott Dec 17, 2026.
+    The label is "Run and sponsored by Restored Rarity TCG". The menu link
+    sits after Gallery. Placement is `[to confirm]`. Terms, disclaimer, and privacy blocks are
+    `[pending legal review]`. No sample listings. The page uses `portal/config.js` and plain `fetch`, same as
+    the public site. SQL is `supabase/2026-12-17_card_watch.sql` (also appended to `schema.sql`). It is **not**
+    in `RUN-NEXT-in-Supabase.sql`, so it is not in the paste-and-run queue. Do not run it, and do not turn on
+    public sign-ups, until Scott confirms the open questions. The live project still has public sign-ups off,
+    so a registration attempt cannot finish until that setting changes.
+    Same draft: each member also gets a separate discount code (`CW-` plus 6 unambiguous
+    characters), distinct from the referral code. It is shown on the profile. The submission
+    form has an optional Card Watch member code field. `intake_submit` checks it and records
+    the code and a 10% member discount only while the membership is active. A referral-code
+    discount is not added on top of that 10%. Those four rules are confirmed by Scott Dec 17, 2026.
+    Each successful referral also earns the referring member a 5% credit, confirmed by Scott
+    Dec 17, 2026. Credits stack in `card_watch_credit_ledger` and are added on top of the 10% member
+    discount when that member's code is entered. There is no cap: `card_watch_settings.discount_cap_pct`
+    defaults to null, so one 5% credit makes the total 15%. That is confirmed by Scott Dec 17, 2026.
+    The profile shows the banked amount. The public pages do not show a "total discount up to 10%" line.
+    New posts start `pending` and stay off the public list until an admin approves them (`approved` or
+    `rejected`, with an optional reason). The review queue is `#/review` and uses `is_admin()`. The poster
+    sees Pending review. That moderation is confirmed by Scott Dec 17, 2026. Registration itself is
+    immediate: there is no account-approval step, confirmed by Scott Dec 17, 2026.
+    Payments are Stripe, confirmed by Scott Dec 17, 2026, and they stay switched off until the env vars
+    exist. Checkout is `supabase/functions/card-watch-checkout` (subscription for the $4.99 membership,
+    one-time payment for an add-on, price taken from `card_watch_addon_prices`). The webhook is
+    `supabase/functions/card-watch-webhook`. It verifies the Stripe signature and is the only thing that
+    sets `payment_status` or an add-on's end time. If `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, or
+    `STRIPE_PRICE_MEMBERSHIP` is missing, both endpoints return 503 `not_configured` and the buttons stay
+    "Coming soon". Do not put keys in the repo. The SQL is still only in the dated file and `schema.sql`,
+    not in `RUN-NEXT`, and it has not been run on the live database. The functions have not been deployed.
+    The Sheet quote uses the stored percent only after `apps-script/Code.gs` is pasted and redeployed.
+    Public Card Watch pages and the submission form do not show “confirmed by Scott”, `[to confirm]`,
+    or similar notes. Those stay in comments, this file, and the SQL.
+
+    Stripe setup, when Scott asks to turn it on (do not do this as part of the draft):
+    1. In a Stripe sandbox, create a product for Card Watch membership at $4.99 per month, billed monthly.
+       Put that Price id in `STRIPE_PRICE_MEMBERSHIP`. Add-on amounts are sent as `price_data` from
+       `card_watch_addon_prices` ($1.25 per day, 5 days $4.99, 15 days $13.99, 30 days $25.99), so they
+       do not need their own Price ids.
+    2. Create a webhook endpoint pointing at
+       `https://bcozwalfszzuecjjqgam.supabase.co/functions/v1/card-watch-webhook`.
+       Events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+       `checkout.session.async_payment_failed`, `customer.subscription.updated`,
+       `customer.subscription.deleted`, `invoice.payment_failed`.
+       Put the signing secret in `STRIPE_WEBHOOK_SECRET`.
+    3. Set these Supabase Edge Function secrets (a restricted secret key, not a full-access `sk_` key):
+       `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_MEMBERSHIP`.
+       Optional `SITE_URL` (defaults to `https://restoredraritytcg.com`).
+       `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` are provided by Supabase.
+    4. Deploy `card-watch-checkout` and `card-watch-webhook` with `supabase/config.toml`
+       (`card-watch-webhook` has `verify_jwt = false` because Stripe does not send a user JWT).
+    5. Run `supabase/2026-12-17_card_watch.sql` before relying on the webhook tables. Not until Scott asks.
+
+    Leroy's Dec 17 draft legal wording is on public pages under `/card-watch/terms/`, `/disclaimer/`,
+    `/privacy/`, `/membership/`, `/disputes/`, and `/referrals/`. Bracketed blanks stay bracketed.
+    Each page says "Draft - not yet in effect". Scott and an attorney still have to review it. The short
+    disclaimer banner is on the Card Watch pages and links to the full disclaimer. The footer, sign-up,
+    and checkout link these pages.
+    Before membership checkout, the page shows the $4.99 auto-renewal disclosure and an unchecked consent
+    box. Checkout stays disabled until the box is checked. The checkout function stores the consent
+    (member, type, terms version `2026-12-17-draft`, time, IP, user agent) in `card_watch_consents` and
+    refuses a membership session without it. "Manage or cancel membership" opens a Stripe Customer Portal
+    session from `card-watch-portal` and returns 503 `not_configured` until the same Stripe env vars exist.
+    Paid placement is labeled "Promoted" on public listings. A post cannot be approved or shown while the
+    poster's membership payment is pending; the posting trigger forces that, and browse checks it too.
+    Obvious accusation words are flagged for review. "Report this listing" calls `card_watch_report_listing`,
+    hides the listing, and the `#/review` queue can restore or remove it.
+    Still [to confirm], and not built: a per-order credit cap, earning a referral credit only after the
+    referred member's first payment, what the nationwide add-on changes on the public list, whether the
+    public pages should say "stolen", and data retention or account deletion.
+
 **Keep this file current:** the owner wants this Status section updated whenever a step is finished or a
 next step is decided — do it as part of the work, without being asked.
 
