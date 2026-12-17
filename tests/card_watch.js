@@ -94,7 +94,7 @@ const allowedPrices = { '$9.99': true, '$1.25': true, '$4.99': true, '$13.99': t
 assert.strictEqual((page.match(/\$\d+(?:\.\d+)?/g) || []).filter((n) => !allowedPrices[n]).length, 0);
 assert.ok(page.includes('There is no separate alerts fee'));
 assert.ok(page.includes('Coming soon'));
-assert.ok(page.includes('Total discount up to '));
+assert.strictEqual(page.includes('Total discount up to '), false);
 assert.ok(sql.includes('card_watch_addon_prices'));
 assert.ok(sql.includes('1.25') && sql.includes('4.99') && sql.includes('13.99') && sql.includes('25.99'));
 assert.ok(sql.includes('no separate alerts fee'));

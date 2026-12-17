@@ -21,6 +21,9 @@ create table if not exists public.card_watch_members (
   -- confirmed by Scott Dec 17, 2026. The member discount works only while
   -- payment_status is active. Pending, canceled, and lapsed do not.
   payment_status  text not null default 'pending' check (payment_status in ('pending', 'active', 'canceled', 'lapsed')),
+  -- Set by the Stripe webhook only. A signed-in user cannot change these.
+  stripe_customer_id text,
+  stripe_subscription_id text,
   -- confirmed by Scott Dec 17, 2026. Separate from card_watch_profiles.referral_code.
   -- CW- plus 6 unambiguous letters (no 0, O, 1, I, or L). Set on insert.
   member_discount_code text,
@@ -53,6 +56,8 @@ create table if not exists public.card_watch_postings (
   zip           text not null check (zip ~ '^[0-9]{5}$'),
   priority      boolean not null default false,
   nationwide    boolean not null default false,
+  priority_until   timestamptz,
+  nationwide_until timestamptz,
   -- confirmed by Scott Dec 17, 2026. Hidden until an admin approves the post.
   status        text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
   reject_reason text not null default '',
@@ -65,6 +70,10 @@ create table if not exists public.card_watch_postings (
 
 alter table public.card_watch_postings add column if not exists status text not null default 'pending';
 alter table public.card_watch_postings add column if not exists reject_reason text not null default '';
+alter table public.card_watch_postings add column if not exists priority_until timestamptz;
+alter table public.card_watch_postings add column if not exists nationwide_until timestamptz;
+alter table public.card_watch_members add column if not exists stripe_customer_id text;
+alter table public.card_watch_members add column if not exists stripe_subscription_id text;
 alter table public.card_watch_postings drop constraint if exists card_watch_postings_status_check;
 alter table public.card_watch_postings add constraint card_watch_postings_status_check
   check (status in ('pending', 'approved', 'rejected'));
@@ -141,10 +150,15 @@ as $$
 begin
   if tg_op = 'INSERT' then
     new.payment_status := 'pending';
+    new.stripe_customer_id := null;
+    new.stripe_subscription_id := null;
     -- Always generate. A signed-in user cannot choose the discount code.
     new.member_discount_code := public.card_watch_member_code();
   elsif (select auth.uid()) is not null then
+    -- confirmed by Scott Dec 17, 2026. Membership status comes from the Stripe webhook, not the browser.
     new.payment_status := old.payment_status;
+    new.stripe_customer_id := old.stripe_customer_id;
+    new.stripe_subscription_id := old.stripe_subscription_id;
     new.user_id := old.user_id;
     new.member_discount_code := old.member_discount_code;
   end if;
@@ -203,11 +217,21 @@ begin
   if tg_op = 'INSERT' then
     new.status := 'pending';
     new.reject_reason := '';
+    if (select auth.uid()) is not null then
+      new.priority := false;
+      new.nationwide := false;
+      new.priority_until := null;
+      new.nationwide_until := null;
+    end if;
   elsif tg_op = 'UPDATE' then
     new.created_at := old.created_at;
     if (select auth.uid()) is not null and not public.is_admin() then
       new.status := old.status;
       new.reject_reason := old.reject_reason;
+      new.priority := old.priority;
+      new.nationwide := old.nationwide;
+      new.priority_until := old.priority_until;
+      new.nationwide_until := old.nationwide_until;
     end if;
   end if;
   if new.status not in ('pending', 'approved', 'rejected') then
@@ -326,7 +350,8 @@ as $$
       or p.set_name ilike public.card_watch_like(btrim(p_query)) escape '\'
       or p.card_number ilike public.card_watch_like(btrim(p_query)) escape '\'
     )
-  order by p.priority desc, p.created_at desc
+  order by (coalesce(p.priority_until, case when p.priority then 'infinity'::timestamptz end) > now()) desc,
+    p.created_at desc
   limit 200;
 $$;
 
@@ -555,7 +580,7 @@ create policy card_watch_logo_delete on storage.objects
 -- confirmed by Scott Dec 17, 2026. A second code, not the profile referral code.
 -- Generated when the member row is created. Not readable by the public.
 -- 10% while the membership is active. It does not stack with a referral-code discount.
--- Referral credits are extra. card_watch_settings.discount_cap_pct limits the total. [to confirm]
+-- Referral credits add on top of the 10% member discount. confirmed by Scott Dec 17, 2026. No cap.
 
 alter table public.card_watch_members drop constraint if exists card_watch_members_payment_status_check;
 alter table public.card_watch_members add constraint card_watch_members_payment_status_check
@@ -644,7 +669,7 @@ begin
   execute $c$comment on column public.submissions.card_watch_code is
     'Card Watch member code accepted for this submission. Empty when none was used. confirmed by Scott Dec 17, 2026'$c$;
   execute $c$comment on column public.submissions.card_watch_discount is
-    'Total percent from the member code. The 10% member discount does not stack with a sheet referral code. Banked referral credits may be added, limited by card_watch_settings.discount_cap_pct. confirmed by Scott Dec 17, 2026. Whether credits can pass 10% is [to confirm].'$c$;
+    'Total percent from the member code. The 10% member discount does not stack with a sheet referral code. Banked referral credits are added on top. confirmed by Scott Dec 17, 2026. No cap, so one 5% credit makes 15%.'$c$;
 end $$;
 
 -- Replaces the intake function above once Card Watch codes exist. The client
@@ -680,10 +705,8 @@ begin
     select user_id into v_member from public.card_watch_members where member_discount_code = v_code for update;
     v_remaining := public.card_watch_credit_balance(v_member);
     v_cap := public.card_watch_discount_cap();
-    -- confirmed by Scott Dec 17, 2026: 10% member discount, plus banked referral credits.
-    -- [to confirm] discount_cap_pct. Null means no cap: total is 10% plus credits.
-    -- A number means the total is the smaller of (10% plus credits) and that cap.
-    -- Credit above the cap stays banked. The default is 10, so credits wait.
+    -- confirmed by Scott Dec 17, 2026. No cap. Credits add on top of the 10%.
+    -- discount_cap_pct is null. A number would still limit the total if one is saved later.
     if v_cap is null then
       v_total := 10 + v_remaining;
       v_credit := v_remaining;
@@ -762,12 +785,14 @@ create table if not exists public.card_watch_settings (
   value jsonb
 );
 
+-- confirmed by Scott Dec 17, 2026. No cap. Null means 10% plus the banked credits.
 insert into public.card_watch_settings (key, value)
-values ('discount_cap_pct', '10'::jsonb)
-on conflict (key) do nothing;
+values ('discount_cap_pct', 'null'::jsonb)
+on conflict (key) do update set value = excluded.value
+  where public.card_watch_settings.value = '10'::jsonb;
 
 comment on table public.card_watch_settings is
-  'discount_cap_pct defaults to 10. Null means referral credits can raise the total above the 10% member discount. Whether they can is [to confirm].';
+  'discount_cap_pct is null. confirmed by Scott Dec 17, 2026. Referral credits add on top of the 10% member discount.';
 
 alter table public.card_watch_settings enable row level security;
 revoke all on table public.card_watch_settings from public, anon, authenticated;
@@ -950,4 +975,14 @@ revoke all on table public.card_watch_addon_prices from public, anon, authentica
 grant select on table public.card_watch_addon_prices to anon, authenticated;
 
 comment on table public.card_watch_addon_prices is
-  'Add-on prices confirmed by Scott Dec 17, 2026: $1.25 per day, 5 days $4.99, 15 days $13.99, 30 days $25.99. Using this list for both priority posts and nationwide promotion is [to confirm].';
+  'Add-on prices confirmed by Scott Dec 17, 2026: $1.25 per day, 5 days $4.99, 15 days $13.99, 30 days $25.99. The same list is used for priority posts and nationwide promotion. confirmed by Scott Dec 17, 2026.';
+
+-- Stripe event ids. The webhook inserts these with the service role. No client access.
+create table if not exists public.card_watch_stripe_events (
+  id          text primary key,
+  received_at timestamptz not null default now()
+);
+alter table public.card_watch_stripe_events enable row level security;
+revoke all on table public.card_watch_stripe_events from public, anon, authenticated;
+comment on table public.card_watch_stripe_events is
+  'Processed Stripe event ids so a webhook retry does not apply twice. confirmed by Scott Dec 17, 2026. Payments use Stripe.';

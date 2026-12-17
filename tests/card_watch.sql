@@ -43,6 +43,9 @@ begin
     raise exception 'owner could not read the private cert';
   end if;
   update public.card_watch_postings set status = 'approved';
+  if (select priority from public.card_watch_postings where card_name = 'Example Card') then
+    raise exception 'the poster turned on priority without payment';
+  end if;
   if (select count(*) from public.card_watch_postings p where p.status <> 'pending') <> 0 then
     raise exception 'the poster approved their own post';
   end if;
@@ -79,6 +82,8 @@ end $$;
 reset role;
 select set_config('request.jwt.claims', '', true);
 update public.card_watch_postings set status = 'approved';
+update public.card_watch_postings set priority = true where card_name = 'Example Card';
+update public.card_watch_postings set nationwide = true where card_name = 'Other Card';
 
 do $$
 declare cols text;
@@ -184,8 +189,8 @@ select set_config('request.jwt.claims', '', true);
 set local role anon;
 do $$
 begin
-  if public.card_watch_discount_cap() <> 10 then
-    raise exception 'anon cap was %', public.card_watch_discount_cap();
+  if public.card_watch_discount_cap() is not null then
+    raise exception 'default cap was set';
   end if;
 end $$;
 reset role;
@@ -282,22 +287,6 @@ begin
   end if;
   update public.card_watch_members set payment_status = 'active'
     where user_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
-  result := public.intake_submit(jsonb_build_object(
-    'name', 'Buyer', 'email', 'buyer-cap@example.com',
-    'card_watch_code', (select member_discount_code from public.card_watch_members
-      where user_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
-    'cards', jsonb_build_array(jsonb_build_object('name', 'Card'))
-  ));
-  if result ->> 'card_watch_discount' <> '10%' then
-    raise exception 'cap kept discount at %', result ->> 'card_watch_discount';
-  end if;
-  if public.card_watch_credit_balance('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa') <> 5 then
-    raise exception 'capped credit was consumed';
-  end if;
-  update public.card_watch_settings set value = 'null'::jsonb where key = 'discount_cap_pct';
-  if public.card_watch_discount_cap() is not null then
-    raise exception 'null cap was still set';
-  end if;
   result := public.intake_submit(jsonb_build_object(
     'name', 'Buyer', 'email', 'buyer-nocap@example.com',
     'card_watch_code', (select member_discount_code from public.card_watch_members

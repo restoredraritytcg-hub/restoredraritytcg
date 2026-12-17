@@ -681,8 +681,8 @@ arrow keys (Alt = outer marker), save, or reset to auto.
     visible placeholder, `[payment setup to confirm]`. Alerts are included in the $9.99 membership.
     There is no separate alerts fee. That is confirmed by Scott Dec 17, 2026. How a notice is sent is
     still `[to confirm]`. Add-on prices are $1.25 per day, 5 days $4.99, 15 days $13.99, and 30 days $25.99,
-    confirmed by Scott Dec 17, 2026. Using that same list for both priority posts and nationwide promotion
-    is `[to confirm]`. Buy stays "Coming soon" until a payment processor is chosen. Profiles have a private
+    confirmed by Scott Dec 17, 2026. The same list is used for both priority posts and nationwide promotion,
+    confirmed by Scott Dec 17, 2026. Buy stays "Coming soon" until the Stripe env vars below are set. Profiles have a private
     logo upload and a referral code. Members see
     10% off Restored Rarity services. How they claim it, by entering their member code on the
     submission form, is confirmed by Scott Dec 17, 2026. The page says registration helps
@@ -701,22 +701,44 @@ arrow keys (Alt = outer marker), save, or reset to auto.
     the code and a 10% member discount only while the membership is active. A referral-code
     discount is not added on top of that 10%. Those four rules are confirmed by Scott Dec 17, 2026.
     Each successful referral also earns the referring member a 5% credit, confirmed by Scott
-    Dec 17, 2026. Credits stack in `card_watch_credit_ledger` and are applied when that member's
-    code is entered. `card_watch_settings.discount_cap_pct` defaults to 10 (null means no cap).
-    With the cap on, the total is the smaller of 10% plus credits and the cap, and leftover credit
-    stays banked. With the cap off, the total is 10% plus credits. Whether credits may pass 10%
-    is `[to confirm]`. The profile shows the banked amount. New posts start `pending` and stay
-    off the public list until an admin approves them (`approved` or `rejected`, with an optional
-    reason). The review queue is `#/review` and uses `is_admin()`. The poster sees Pending review.
-    That moderation is confirmed by Scott Dec 17, 2026. Registration itself is immediate: there is
-    no account-approval step, confirmed by Scott Dec 17, 2026. Payment status stays pending until
-    a processor is chosen. The payment processor is still `[to confirm]`. The SQL is still only in
-    the dated file and `schema.sql`, not in `RUN-NEXT`, and it has not been run on the live database.
+    Dec 17, 2026. Credits stack in `card_watch_credit_ledger` and are added on top of the 10% member
+    discount when that member's code is entered. There is no cap: `card_watch_settings.discount_cap_pct`
+    defaults to null, so one 5% credit makes the total 15%. That is confirmed by Scott Dec 17, 2026.
+    The profile shows the banked amount. The public pages do not show a "total discount up to 10%" line.
+    New posts start `pending` and stay off the public list until an admin approves them (`approved` or
+    `rejected`, with an optional reason). The review queue is `#/review` and uses `is_admin()`. The poster
+    sees Pending review. That moderation is confirmed by Scott Dec 17, 2026. Registration itself is
+    immediate: there is no account-approval step, confirmed by Scott Dec 17, 2026.
+    Payments are Stripe, confirmed by Scott Dec 17, 2026, and they stay switched off until the env vars
+    exist. Checkout is `supabase/functions/card-watch-checkout` (subscription for the $9.99 membership,
+    one-time payment for an add-on, price taken from `card_watch_addon_prices`). The webhook is
+    `supabase/functions/card-watch-webhook`. It verifies the Stripe signature and is the only thing that
+    sets `payment_status` or an add-on's end time. If `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, or
+    `STRIPE_PRICE_MEMBERSHIP` is missing, both endpoints return 503 `not_configured` and the buttons stay
+    "Coming soon". Do not put keys in the repo. The SQL is still only in the dated file and `schema.sql`,
+    not in `RUN-NEXT`, and it has not been run on the live database. The functions have not been deployed.
     The Sheet quote uses the stored percent only after `apps-script/Code.gs` is pasted and redeployed.
     Public Card Watch pages and the submission form do not show “confirmed by Scott”, `[to confirm]`,
-    or similar notes. Those stay in comments, this file, and the SQL. The cap line on the page reads
-    `discount_cap_pct`: “Total discount up to 10% per order; extra credit stays on your account” while
-    the default is 10, and the line is omitted when the setting is null.
+    or similar notes. Those stay in comments, this file, and the SQL.
+
+    Stripe setup, when Scott asks to turn it on (do not do this as part of the draft):
+    1. In a Stripe sandbox, create a product for Card Watch membership at $9.99 per month, billed monthly.
+       Put that Price id in `STRIPE_PRICE_MEMBERSHIP`. Add-on amounts are sent as `price_data` from
+       `card_watch_addon_prices` ($1.25 per day, 5 days $4.99, 15 days $13.99, 30 days $25.99), so they
+       do not need their own Price ids.
+    2. Create a webhook endpoint pointing at
+       `https://bcozwalfszzuecjjqgam.supabase.co/functions/v1/card-watch-webhook`.
+       Events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`,
+       `checkout.session.async_payment_failed`, `customer.subscription.updated`,
+       `customer.subscription.deleted`, `invoice.payment_failed`.
+       Put the signing secret in `STRIPE_WEBHOOK_SECRET`.
+    3. Set these Supabase Edge Function secrets (a restricted secret key, not a full-access `sk_` key):
+       `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_MEMBERSHIP`.
+       Optional `SITE_URL` (defaults to `https://restoredraritytcg.com`).
+       `SUPABASE_URL`, `SUPABASE_ANON_KEY`, and `SUPABASE_SERVICE_ROLE_KEY` are provided by Supabase.
+    4. Deploy `card-watch-checkout` and `card-watch-webhook` with `supabase/config.toml`
+       (`card-watch-webhook` has `verify_jwt = false` because Stripe does not send a user JWT).
+    5. Run `supabase/2026-12-17_card_watch.sql` before relying on the webhook tables. Not until Scott asks.
 
 **Keep this file current:** the owner wants this Status section updated whenever a step is finished or a
 next step is decided — do it as part of the work, without being asked.

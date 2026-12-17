@@ -836,7 +836,7 @@
           <label for="f-card-watch">Card Watch member code <span class="hint-inline">(optional)</span></label>
           <input type="text" id="f-card-watch" placeholder="CW-XXXXXX" maxlength="9" autocapitalize="characters" autocomplete="off" spellcheck="false">
           <div class="referral-msg" id="card-watch-msg"></div>
-          <div class="detail-hint" id="card-watch-hint">Enter the code from your Card Watch profile. It is checked when you submit, and it applies only while the membership is active. The 10% member discount does not stack with a referral code. Banked referral credits on that code are applied too. Total discount up to 10% per order; extra credit stays on your account.</div>
+          <div class="detail-hint" id="card-watch-hint">Enter the code from your Card Watch profile. It is checked when you submit, and it applies only while the membership is active. The 10% member discount does not stack with a referral code. Banked referral credits on that code are added on top.</div>
         </div>
         </div>
         <div class="form-col form-col-cards">
@@ -1319,7 +1319,7 @@ function checkReferralInput(){
   const code = referralInput.value.trim().toUpperCase();
   const memberCode = (document.getElementById('f-card-watch').value || '').trim();
   if(memberCode){
-    referralMsg.textContent = 'A Card Watch member code is entered, so a referral-code discount is not added. Banked referral credits on that code are applied when you submit. ' + cardWatchCapSentence();
+    referralMsg.textContent = 'A Card Watch member code is entered, so a referral-code discount is not added. Banked referral credits on that code are added on top.';
     referralMsg.className = 'referral-msg';
     return;
   }
@@ -1345,28 +1345,13 @@ referralInput.addEventListener('input', checkReferralInput);
 referralInput.addEventListener('blur', checkReferralInput);
 const cardWatchInput = document.getElementById('f-card-watch');
 const cardWatchMsg = document.getElementById('card-watch-msg');
-let cardWatchCap = 10;
-function cardWatchCapSentence(){
-  if(cardWatchCap == null || cardWatchCap === '') return '';
-  const n = Number(cardWatchCap);
-  if(!Number.isFinite(n)) return '';
-  const shown = Math.round(n * 100) / 100;
-  const text = shown === Math.trunc(shown) ? String(Math.trunc(shown)) : String(shown);
-  return 'Total discount up to ' + text + '% per order; extra credit stays on your account.';
-}
-function refreshCardWatchHint(){
-  const hint = document.getElementById('card-watch-hint');
-  if(!hint) return;
-  const extra = cardWatchCapSentence();
-  hint.textContent = 'Enter the code from your Card Watch profile. It is checked when you submit, and it applies only while the membership is active. The 10% member discount does not stack with a referral code. Banked referral credits on that code are applied too.' + (extra ? ' ' + extra : '');
-}
 function checkCardWatchInput(){
   const code = cardWatchInput.value.trim().toUpperCase();
   if(!code){
     cardWatchMsg.textContent = '';
     cardWatchMsg.className = 'referral-msg';
   }else{
-    cardWatchMsg.textContent = 'This code is checked when you submit. It is 10% off while the membership is active, and it is used instead of a referral-code discount. Banked referral credits on the code are applied too. ' + cardWatchCapSentence();
+    cardWatchMsg.textContent = 'This code is checked when you submit. It is 10% off while the membership is active, and it is used instead of a referral-code discount. Banked referral credits on the code are added on top.';
     cardWatchMsg.className = 'referral-msg';
   }
   checkReferralInput();
@@ -2534,13 +2519,6 @@ async function portalRpc(fn, args){
   const body = await r.json().catch(() => null);
   if(!r.ok) throw new Error((body && body.message) || `portal answered ${r.status}`);
   return body;
-}
-if(PORTAL_ON && document.getElementById('card-watch-hint')){
-  portalRpc('card_watch_discount_cap', {}).then(value => {
-    cardWatchCap = value == null ? null : Number(value);
-    refreshCardWatchHint();
-    if(typeof checkCardWatchInput === 'function') checkCardWatchInput();
-  }).catch(() => {});
 }
 const portalWait = (ms) => new Promise(res => setTimeout(res, ms));
 

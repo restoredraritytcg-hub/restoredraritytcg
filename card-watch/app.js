@@ -13,12 +13,12 @@
   const PRICE = '$9.99';
   const PERIOD = 'per month, billed monthly';
   // Customer pages do not show internal notes.
-  // confirmed by Scott Dec 17, 2026: alerts are included in membership,
-  // registration is immediate, posts wait for review, and each referral earns 5%.
-  // Whether referral credits can pass 10% is [to confirm] (discount_cap_pct; null means no cap).
-  // Using one add-on price list for both add-ons is [to confirm].
-  // Payment setup, mile radii, the mascot, and legal wording are [to confirm].
-  let discountCap = 10;
+  // confirmed by Scott Dec 17, 2026: alerts are included, registration is immediate,
+  // posts wait for review, each referral earns 5%, and there is no discount cap.
+  // Priority posts and nationwide promotion share one price list. confirmed by Scott Dec 17, 2026.
+  // Payments use Stripe and stay off until STRIPE_SECRET_KEY, STRIPE_WEBHOOK_SECRET,
+  // and STRIPE_PRICE_MEMBERSHIP are set. Membership status comes from the webhook.
+  let checkoutReady = false;
   const ADDON_FALLBACK = {
     perDay: 1.25,
     packages: [{ days: 5, price: 4.99 }, { days: 15, price: 13.99 }, { days: 30, price: 25.99 }]
@@ -135,14 +135,31 @@
       inner;
   }
 
-  function paint(html) { root.innerHTML = html; }
+  function paint(html) {
+    root.innerHTML = html;
+    if (checkoutReady) enableCheckout();
+    const params = new URLSearchParams(location.search);
+    if (params.get('checkout') === 'return' && !document.getElementById('cw-paid-note')) {
+      const note = document.createElement('p');
+      note.id = 'cw-paid-note';
+      note.textContent = 'If you just paid, your membership or add-on updates when the payment is confirmed. Refresh this page in a moment.';
+      root.insertBefore(note, root.firstChild);
+    }
+  }
+
+  function enableCheckout() {
+    root.querySelectorAll('[data-buy]').forEach(function (btn) {
+      btn.disabled = false;
+      btn.textContent = btn.getAttribute('data-buy') === 'membership' ? 'Continue to payment' : 'Buy';
+    });
+  }
 
   function money(amount) {
     const cents = Math.round(Number(amount) * 100);
     return '$' + (cents / 100).toFixed(2);
   }
 
-  function addonPicker(id, title) {
+  function addonPicker(id, title, postingId) {
     const packages = addonPrices.packages.map(function (pkg) {
       return '<label class="delivery-option"><input type="radio" name="' + id + '-plan" value="' + pkg.days + '"><span>' +
         pkg.days + ' days, ' + money(pkg.price) + '</span></label>';
@@ -156,7 +173,8 @@
       '<div class="field cw-days"><label for="' + id + '-days">Number of days</label>' +
       '<input id="' + id + '-days" data-days type="number" min="1" max="365" value="1" inputmode="numeric"></div>' +
       '<p>Total <strong class="cw-total" data-total>' + money(addonPrices.perDay) + '</strong></p>' +
-      '<button type="button" class="btn btn-outline" disabled>Coming soon</button>' +
+      '<button type="button" class="btn btn-outline" data-buy="' + id + '"' +
+      (postingId ? ' data-posting="' + PUB.esc(postingId) + '"' : '') + ' disabled>Coming soon</button>' +
       '</fieldset>';
   }
 
@@ -165,7 +183,8 @@
       '<h2>Membership and add-ons</h2>' +
       '<section class="cw-price"><p class="cw-kicker">Membership</p><strong>' + PRICE + '</strong>' +
       '<p>' + PERIOD + '. Alerts are included. There is no separate alerts fee.</p></section>' +
-      '<p>Buy is coming soon. Nothing is charged.</p>' +
+      '<p>Nothing is charged on this page until payment is available. Priority placement and nationwide promotion use the same prices.</p>' +
+      '<p id="buy-note" class="cw-error" role="alert" hidden></p>' +
       addonPicker('priority', 'Priority placement') +
       addonPicker('nationwide', 'Nationwide promotion') +
       '</section>';
@@ -303,23 +322,12 @@
     );
   }
 
-  function capLine(cap) {
-    const value = cap === undefined ? discountCap : cap;
-    if (value == null || value === '') return '';
-    const n = Number(value);
-    if (!Number.isFinite(n)) return '';
-    const shown = Math.round(n * 100) / 100;
-    const text = shown === Math.trunc(shown) ? String(Math.trunc(shown)) : String(shown);
-    return '<p>Total discount up to ' + text + '% per order; extra credit stays on your account.</p>';
-  }
-
-  function perkHtml(compact, cap) {
+  function perkHtml(compact) {
     return '<section class="cw-price" id="member-perk">' +
       '<p class="cw-kicker">Member perk</p>' +
       '<h2>10% off Restored Rarity services</h2>' +
       '<p>Registered members receive 10% off Restored Rarity services. Browsing Card Watch stays free.</p>' +
-      '<p>Enter the member code on the Restored Rarity submission form. It is checked there. The 10% member discount does not stack with a referral-code discount.</p>' +
-      capLine(cap) +
+      '<p>Enter the member code on the Restored Rarity submission form. It is checked there. The 10% member discount does not stack with a referral-code discount. Referral credits are added on top.</p>' +
       '<div class="cw-actions"><a class="btn btn-outline" href="/#pricing">Restored Rarity services</a>' +
       (compact ? '<a class="btn btn-outline" href="#/profile">Open the member panel</a>' : '') +
       '</div></section>';
@@ -573,7 +581,7 @@
     const id = session.user.id;
     const members = await request('/rest/v1/card_watch_members?user_id=eq.' + id + '&select=id,kind,display_name,city,zip,payment_status,member_discount_code', { auth: true });
     const profiles = await request('/rest/v1/card_watch_profiles?user_id=eq.' + id + '&select=id,logo_path,referral_code,bio', { auth: true });
-    const posts = await request('/rest/v1/card_watch_postings?user_id=eq.' + id + '&select=id,card_name,set_name,card_number,form,city,zip,cert_no,priority,nationwide,status,reject_reason,created_at&order=created_at.desc', { auth: true });
+    const posts = await request('/rest/v1/card_watch_postings?user_id=eq.' + id + '&select=id,card_name,set_name,card_number,form,city,zip,cert_no,priority,nationwide,priority_until,nationwide_until,status,reject_reason,created_at&order=created_at.desc', { auth: true });
     return {
       member: Array.isArray(members) ? members[0] : null,
       profile: Array.isArray(profiles) ? profiles[0] : null,
@@ -581,16 +589,15 @@
     };
   }
 
-  function creditsHtml(balance, cap) {
+  function creditsHtml(balance) {
     const amount = balance == null
       ? (session ? 'The balance could not be loaded.' : 'Sign in to see the amount banked on your code.')
       : (balance + '%');
     return '<section class="cw-block" id="cw-credits">' +
       '<h2>Banked referral credits</h2>' +
       '<p>Remaining: <strong id="credit-balance">' + PUB.esc(String(amount)) + '</strong></p>' +
-      '<p>Each successful referral earns 5% credit. Credits stack and apply to the next Restored Rarity order when the member code is entered.</p>' +
-      '<p>The 10% member discount does not stack with a referral-code discount. Referral credits on your code are applied with it.</p>' +
-      capLine(cap) +
+      '<p>Each successful referral earns 5% credit. Credits stack and are added to the 10% member discount on the next order.</p>' +
+      '<p>The 10% member discount does not stack with a referral-code discount.</p>' +
       '</section>';
   }
 
@@ -638,31 +645,30 @@
       const privateLines = [];
       privateLines.push(reviewState(post));
       if (post.cert_no) privateLines.push('Cert number, only on your account: ' + post.cert_no);
-      if (post.priority) privateLines.push('Priority add-on selected. Not charged. Buy is coming soon.');
-      if (post.nationwide) privateLines.push('Nationwide promotion selected. Not charged. Buy is coming soon.');
+      if (post.priority_until) privateLines.push('Priority through ' + centralDate(post.priority_until));
+      if (post.nationwide_until) privateLines.push('Nationwide promotion through ' + centralDate(post.nationwide_until));
       return '<div class="cw-own">' + PUB.listingHtml(shown) +
         '<div class="cw-private">' + privateLines.map(function (line) { return '<p>' + PUB.esc(line) + '</p>'; }).join('') +
+        '<div class="cw-addon"><p>Priority and nationwide use the same prices.</p>' +
+        '<label>Days <input data-days type="number" min="1" max="365" value="5"></label>' +
+        '<button type="button" class="btn btn-outline" data-buy="priority" data-posting="' + PUB.esc(post.id) + '" disabled>Coming soon</button> ' +
+        '<button type="button" class="btn btn-outline" data-buy="nationwide" data-posting="' + PUB.esc(post.id) + '" disabled>Coming soon</button></div>' +
         '<button type="button" class="btn btn-outline" data-delete-post="' + PUB.esc(post.id) + '">Delete this posting</button></div></div>';
     }).join('');
     let creditBalance = '0';
-    let creditCap = discountCap;
     try {
       const credits = await request('/rest/v1/rpc/card_watch_my_credits', { method: 'POST', auth: true, body: {} });
       if (credits && credits.remaining_pct != null) creditBalance = String(credits.remaining_pct);
-      if (credits && Object.prototype.hasOwnProperty.call(credits, 'cap_pct')) {
-        creditCap = credits.cap_pct == null ? null : Number(credits.cap_pct);
-      }
     } catch (e) { creditBalance = null; }
     paint(shell('profile',
       '<p class="cw-kicker">Members</p><h1>' + PUB.esc(member.display_name) + '</h1>' +
-      '<section class="cw-pay"><p class="cw-kicker">Payment</p><p>Status: <strong>' + PUB.esc(member.payment_status) + '</strong></p><p>The membership price is ' + PRICE + ' ' + PERIOD + '. Nothing has been charged.</p></section>' +
-      creditsHtml(creditBalance, creditCap) +
+      '<section class="cw-pay"><p class="cw-kicker">Payment</p><p>Status: <strong>' + PUB.esc(member.payment_status) + '</strong></p><p>The membership price is ' + PRICE + ' ' + PERIOD + '.</p><button type="button" class="btn btn-primary" data-buy="membership" disabled>Coming soon</button></section>' +
+      creditsHtml(creditBalance) +
       '<form class="cw-panel" id="profile-form">' +
       '<h2>Profile</h2>' +
       '<div class="field"><label for="logo-file">Logo</label><input id="logo-file" type="file" accept="image/jpeg,image/png,image/webp"><p>The logo is stored in a private folder for your account. It is not shown on the public list. JPG, PNG, or WebP, up to 2 MB.</p><img id="logo-preview" class="cw-logo-preview" alt="" hidden></div>' +
       '<p>Member discount code <strong id="member-discount-code">' + PUB.esc(member.member_discount_code || '') + '</strong> <button type="button" class="btn btn-outline" id="copy-member-code">Copy</button></p>' +
-      '<p>Enter this code in Card Watch member code on the Restored Rarity submission form. It is 10% off Restored Rarity services while the membership is active. The 10% does not stack with a referral-code discount. Banked referral credits on this code are applied on that order.</p>' +
-      capLine(creditCap) +
+      '<p>Enter this code in Card Watch member code on the Restored Rarity submission form. It is 10% off Restored Rarity services while the membership is active. The 10% does not stack with a referral-code discount. Banked referral credits on this code are added on that order.</p>' +
       (member.payment_status === 'active'
         ? ''
         : '<p>This code is saved. It works once the membership is active.</p>') +
@@ -673,7 +679,7 @@
       '<p id="profile-error" class="cw-error" role="alert" hidden></p><p id="profile-ok" class="cw-ok" role="status" hidden></p>' +
       '<div class="cw-actions"><button class="btn btn-primary" type="submit">Save profile</button></div>' +
       '</form>' +
-      perkHtml(false, creditCap) +
+      perkHtml(false) +
       '<section class="cw-block"><h2>Your postings</h2>' +
       (posts ? '<div class="cw-list">' + posts + '</div>' : '<div class="cw-empty"><p>You have not posted a card yet.</p></div>') +
       '</section>'));
@@ -936,24 +942,9 @@
     }
     if (form.id === 'post-form') {
       event.preventDefault();
-      const payload = {
-        user_id: session.user.id,
-        card_name: valueOf('post-name').trim(),
-        set_name: valueOf('post-set').trim(),
-        card_number: valueOf('post-number').trim(),
-        form: checked('post-form') === 'slab' ? 'slab' : 'raw',
-        cert_no: valueOf('post-cert').trim(),
-        city: valueOf('post-city').trim(),
-        zip: PUB.digits(valueOf('post-zip')),
-        priority: false,
-        nationwide: false
-      };
-      if (payload.zip.length !== 5) return show('post-error', 'Enter a five-digit ZIP.');
       show('post-error', '');
       try {
-        await request('/rest/v1/card_watch_postings', {
-          method: 'POST', auth: true, headers: { Prefer: 'return=minimal' }, body: payload
-        });
+        await savePostFromForm();
         location.hash = '#/profile';
       } catch (error) {
         show('post-error', error.message);
@@ -1085,6 +1076,11 @@
       }
       return;
     }
+    const buy = target.getAttribute('data-buy');
+    if (buy) {
+      startBuy(target, buy);
+      return;
+    }
     if (target.id === 'copy-referral' || target.id === 'copy-member-code') {
       const code = document.getElementById(target.id === 'copy-member-code' ? 'member-discount-code' : 'referral-code');
       const text = code ? (code.textContent || '').trim() : '';
@@ -1108,13 +1104,86 @@
     if (picker) updateAddon(picker);
   }
 
-  async function loadDiscountCap() {
+  function postPayload() {
+    return {
+      user_id: session.user.id,
+      card_name: valueOf('post-name').trim(),
+      set_name: valueOf('post-set').trim(),
+      card_number: valueOf('post-number').trim(),
+      form: checked('post-form') === 'slab' ? 'slab' : 'raw',
+      cert_no: valueOf('post-cert').trim(),
+      city: valueOf('post-city').trim(),
+      zip: PUB.digits(valueOf('post-zip')),
+      priority: false,
+      nationwide: false
+    };
+  }
+
+  async function savePostFromForm() {
+    const payload = postPayload();
+    if (payload.zip.length !== 5) throw new Error('Enter a five-digit ZIP.');
+    if (!payload.card_name || !payload.city) throw new Error('Enter the card name and city.');
+    const rows = await request('/rest/v1/card_watch_postings', {
+      method: 'POST', auth: true, headers: { Prefer: 'return=representation' }, body: payload
+    });
+    const row = Array.isArray(rows) ? rows[0] : rows;
+    if (!row || !row.id) throw new Error('The posting was not saved.');
+    return row.id;
+  }
+
+  async function startBuy(button, kind) {
+    if (!checkoutReady) return;
+    if (!session) { location.hash = '#/signin'; return; }
+    const picker = button.closest('[data-addon]') || button.closest('.cw-addon');
+    let postingId = button.getAttribute('data-posting');
+    let days = 1;
+    if (picker) {
+      const chosen = picker.querySelector('input[type="radio"]:checked');
+      const plan = chosen ? chosen.value : '';
+      if (!plan || plan === 'per_day') {
+        const input = picker.querySelector('[data-days]');
+        days = Math.min(365, Math.max(1, parseInt(input && input.value, 10) || 1));
+      } else days = parseInt(plan, 10) || 1;
+    }
+    try {
+      if (kind !== 'membership' && !postingId && document.getElementById('post-form')) {
+        postingId = await savePostFromForm();
+      }
+      if (kind !== 'membership' && !postingId) {
+        show('buy-note', 'Save a posting first. You can buy an add-on from that card.');
+        return;
+      }
+      await refreshIfNeeded();
+      const res = await fetch(base() + '/functions/v1/card-watch-checkout', {
+        method: 'POST',
+        headers: {
+          apikey: CFG.supabaseAnonKey,
+          Authorization: 'Bearer ' + session.access_token,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(kind === 'membership'
+          ? { kind: 'membership' }
+          : { kind: 'addon', addon: kind, days: days, posting_id: postingId })
+      });
+      const data = await res.json().catch(function () { return {}; });
+      if (res.status === 503) return;
+      if (!res.ok) throw new Error(data.error || 'Payment could not start.');
+      if (data.url) location.href = data.url;
+    } catch (error) {
+      const slot = document.getElementById('post-error') || document.getElementById('profile-error') || document.getElementById('buy-note');
+      if (slot) { slot.hidden = false; slot.textContent = error.message; }
+    }
+  }
+
+  async function probeCheckout() {
     if (!ready) return;
     try {
-      const value = await request('/rest/v1/rpc/card_watch_discount_cap', { method: 'POST', body: {} });
-      if (value == null) discountCap = null;
-      else if (Number.isFinite(Number(value))) discountCap = Number(value);
-    } catch (e) { /* default 10 matches card_watch_settings until that function is available */ }
+      const res = await fetch(base() + '/functions/v1/card-watch-checkout', {
+        headers: { apikey: CFG.supabaseAnonKey }
+      });
+      checkoutReady = res.ok;
+    } catch (e) { checkoutReady = false; }
+    if (checkoutReady) enableCheckout();
   }
 
   async function loadAddonPrices() {
@@ -1134,5 +1203,5 @@
   root.addEventListener('change', onAddonChange);
   root.addEventListener('input', onAddonChange);
   window.addEventListener('hashchange', render);
-  loadAddonPrices().then(loadDiscountCap).then(refreshIfNeeded).then(render, render);
+  loadAddonPrices().then(probeCheckout).then(refreshIfNeeded).then(render, render);
 })();

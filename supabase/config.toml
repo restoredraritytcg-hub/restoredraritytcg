@@ -1,0 +1,8 @@
+# Function auth only. This file does not deploy and does not contain keys.
+# The webhook is called by Stripe, so the gateway must not require a user JWT.
+
+[functions.card-watch-webhook]
+verify_jwt = false
+
+[functions.card-watch-checkout]
+verify_jwt = false
