@@ -675,6 +675,23 @@ arrow keys (Alt = outer marker), save, or reset to auto.
     (`ASSET_VERSION`, `rr-asset`, and `?v=` on local JS/CSS), up from `20261201b`. No Supabase SQL and no
     Apps Script paste. **Owner step:** review and merge the draft PR when this should go live.
 
+35. **Built Dec 17, 2026 (draft PR, not merged, SQL not run):** Card Watch at `/card-watch/`.
+    Free browsing by ZIP, by the first three ZIP digits, or nationwide. Shops and individuals register at
+    $9.99 per month, billed monthly. Registration creates a profile with `payment_status` pending. Checkout is a
+    visible placeholder, `[payment setup to confirm]`. Priority posts and nationwide promotion are add-ons with
+    prices `[to confirm]`. Profiles have a private logo upload and a referral code. Alerts are watches on the
+    account; how a notice is sent, and whether alerts are billed separately, are `[to confirm]`. Members see
+    10% off Restored Rarity services, and how to claim it is `[to confirm]`. The page says registration helps
+    widen the search. It does not say a card will be located. Public rows are the card, the city and ZIP, and
+    the date. There is no detective-hat asset in this repo (the homepage mascot is the bench artwork), so the
+    page keeps a marked placeholder. The label is "Run and sponsored by Restored Rarity TCG". The menu link
+    sits after Gallery. Placement is `[to confirm]`. Terms, disclaimer, and privacy blocks are
+    `[pending legal review]`. No sample listings. The page uses `portal/config.js` and plain `fetch`, same as
+    the public site. SQL is `supabase/2026-12-17_card_watch.sql` (also appended to `schema.sql`). It is **not**
+    in `RUN-NEXT-in-Supabase.sql`, so it is not in the paste-and-run queue. Do not run it, and do not turn on
+    public sign-ups, until Scott confirms the open questions. The live project still has public sign-ups off,
+    so a registration attempt cannot finish until that setting changes.
+
 **Keep this file current:** the owner wants this Status section updated whenever a step is finished or a
 next step is decided — do it as part of the work, without being asked.
 

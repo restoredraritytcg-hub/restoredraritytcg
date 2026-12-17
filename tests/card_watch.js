@@ -1,0 +1,102 @@
+#!/usr/bin/env node
+// Card Watch: public rows, copy limits, and the unapplied migration.
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+const pub = require('../card-watch/public-list.js');
+
+const root = path.join(__dirname, '..');
+const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
+const page = ['card-watch/index.html', 'card-watch/app.js', 'card-watch/card-watch.css', 'card-watch/public-list.js']
+  .map(read).join('\n');
+const sql = read('supabase/2026-12-17_card_watch.sql');
+
+const secret = {
+  id: '11111111-1111-4111-8111-111111111111',
+  card_name: 'Example Card',
+  set_name: 'Example Set',
+  card_number: '4',
+  form: 'slab',
+  city: 'Conroe',
+  zip: '77301',
+  posted_on: '2026-12-17',
+  email: 'secret@example.com',
+  phone: '2815550100',
+  street: '123 Secret Street',
+  cert_no: 'SECRET-CERT',
+  display_name: 'Secret Shop',
+  user_id: '22222222-2222-4222-8222-222222222222',
+  notes: 'call me at secret@example.com',
+  priority: true,
+  nationwide: true
+};
+
+const card = pub.publicCard(secret);
+assert.deepStrictEqual(Object.keys(card).sort(), pub.PUBLIC_KEYS.slice().sort());
+assert.strictEqual(card.card_name, 'Example Card');
+assert.strictEqual(card.form, 'slab');
+assert.strictEqual(card.zip, '77301');
+assert.strictEqual(card.posted_on, '2026-12-17');
+assert.strictEqual(pub.formatPosted(card.posted_on), '17 Dec 2026');
+
+const html = pub.listingHtml(secret);
+for (const hidden of ['secret@example.com', '2815550100', '123 Secret Street', 'SECRET-CERT', 'Secret Shop', 'call me', 'Priority', 'nationwide']) {
+  assert.strictEqual(html.includes(hidden), false, hidden);
+}
+assert.ok(html.includes('Example Card'));
+assert.ok(html.includes('Conroe'));
+assert.ok(html.includes('77301'));
+assert.ok(html.includes('17 Dec 2026'));
+assert.ok(html.includes('Slab'));
+assert.ok(html.includes('#/posting/11111111-1111-4111-8111-111111111111'));
+assert.strictEqual(pub.listingHtml({ card_name: '<script>', city: 'A&B', zip: '1', posted_on: '2026-01-02' }).includes('<script>'), false);
+assert.ok(pub.listingHtml({ card_name: '<b>', city: 'A&B', zip: '12345', posted_on: '2026-01-02' }).includes('&lt;b&gt;'));
+assert.ok(pub.listingHtml({ card_name: 'A', city: 'A&B', zip: '12345', posted_on: '2026-01-02' }).includes('A&amp;B'));
+
+assert.strictEqual(pub.browseBody({ scope: 'zip', zip: '77-301' }).p_zip, '77301');
+assert.strictEqual(pub.browseBody({ scope: 'zip', zip: '12' }).error, 'Enter a five-digit ZIP.');
+assert.strictEqual(pub.browseBody({ scope: 'nationwide', form: 'slab', query: '  char  ' }).p_form, 'slab');
+assert.strictEqual(pub.browseBody({ scope: 'nationwide', query: '  char  ' }).p_query, 'char');
+assert.strictEqual(pub.browseBody({ id: secret.id, scope: 'zip', zip: '' }).p_id, secret.id);
+assert.strictEqual(pub.browseBody({ id: 'not-an-id' }).error, 'Enter a five-digit ZIP.');
+assert.strictEqual(pub.browseBody({ id: 'not-an-id', scope: 'nationwide' }).p_id, null);
+assert.strictEqual(pub.safeId('javascript:alert(1)'), '');
+
+const returns = sql.slice(sql.indexOf('function public.card_watch_browse'), sql.indexOf('language sql', sql.indexOf('function public.card_watch_browse')));
+for (const col of ['card_name', 'set_name', 'card_number', 'form', 'city', 'zip', 'posted_on']) {
+  assert.ok(returns.includes(col), col);
+}
+for (const hidden of ['cert_no', 'email', 'phone', 'street', 'user_id', 'display_name', 'notes']) {
+  assert.strictEqual(returns.includes(hidden), false, hidden);
+}
+assert.ok(sql.includes('enable row level security'));
+assert.ok(sql.includes('revoke all on table public.card_watch_postings from public, anon, authenticated'));
+assert.ok(sql.includes('grant select on table public.card_watch_public_postings to anon, authenticated'));
+assert.strictEqual(/create policy[\s\S]{0,120}to anon/i.test(sql), false);
+assert.ok(sql.includes("'card-watch-logos'"));
+assert.ok(sql.includes('false,\n  2097152') || sql.includes('set public = false'));
+assert.ok(sql.includes("(select auth.uid()) = user_id"));
+assert.ok(sql.includes("with check ((select auth.uid()) = user_id)"));
+assert.strictEqual(sql.includes('service_role'), false);
+assert.ok(sql.includes("new.payment_status := 'pending'"));
+assert.strictEqual(read('supabase/RUN-NEXT-in-Supabase.sql').includes('card_watch_members'), false);
+assert.ok(read('supabase/schema.sql').includes('card_watch_members'));
+
+for (const banned of [/\bstolen\b/i, /\btheft\b/i, /\bPBG\b/, /Gem Mint/i, /\brecover/i, /\bDemo\b/, /\bsample\b/i]) {
+  assert.strictEqual(banned.test(page), false, banned);
+}
+assert.ok(page.includes('$9.99'));
+assert.ok(page.includes('[payment setup to confirm]'));
+assert.ok(page.includes('[pending legal review]'));
+assert.ok(page.includes('[to confirm]'));
+assert.ok(page.includes('Run and sponsored by'));
+assert.ok(page.includes('Mascot placeholder'));
+assert.ok(page.includes('10% off Restored Rarity services'));
+assert.ok(page.includes('https://10pointstudios.com/?utm_source=restoredrarity&amp;utm_medium=referral&amp;utm_campaign=footer_credit'));
+assert.strictEqual((page.match(/\$\d+(?:\.\d+)?/g) || []).filter((n) => n !== '$9.99').length, 0);
+assert.ok(read('index.html').includes('href="/card-watch/"'));
+assert.ok(read('card-watch/app.js').includes("'/rest/v1/rpc/card_watch_browse'"));
+assert.ok(read('card-watch/index.html').includes('/portal/config.js'));
+assert.strictEqual(read('card-watch/app.js').includes('supabase-js'), false);
+
+console.log('card watch checks passed');
