@@ -12,10 +12,16 @@
   const DRAFT_KEY = 'rr-card-watch-draft';
   const PRICE = '$9.99';
   const PERIOD = 'per month, billed monthly';
+  const CONFIRMED = 'confirmed by Scott Dec 17, 2026';
+  const ADDON_FALLBACK = {
+    perDay: 1.25,
+    packages: [{ days: 5, price: 4.99 }, { days: 15, price: 13.99 }, { days: 30, price: 25.99 }]
+  };
+  let addonPrices = ADDON_FALLBACK;
   const MEMBERSHIP = 'A registration membership helps continue and widen the search. That support goes to additional development, search accuracy, and computing power, so the search can reach a broader audience.';
   const ready = !!(CFG.supabaseUrl && CFG.supabaseAnonKey && !/YOUR-/.test(String(CFG.supabaseUrl) + String(CFG.supabaseAnonKey)));
 
-  const reg = { step: 'details', kind: 'shop', name: '', email: '', password: '', zip: '', city: '', error: '', busy: false };
+  const reg = { step: 'details', kind: 'shop', name: '', email: '', password: '', zip: '', city: '', referral: '', error: '', busy: false };
   const sign = { email: '', password: '', error: '', busy: false };
   let session = readSession();
 
@@ -108,7 +114,8 @@
       ['browse', '#/browse', 'Your region'],
       ['post', '#/post', 'Post a card'],
       ['alerts', '#/alerts', 'Alerts'],
-      ['profile', '#/profile', 'Members']
+      ['profile', '#/profile', 'Members'],
+      ['review', '#/review', 'Review']
     ];
     const links = items.map(function (item) {
       const on = current === item[0] ? ' aria-current="page"' : '';
@@ -123,6 +130,63 @@
   }
 
   function paint(html) { root.innerHTML = html; }
+
+  function money(amount) {
+    const cents = Math.round(Number(amount) * 100);
+    return '$' + (cents / 100).toFixed(2);
+  }
+
+  function addonPicker(id, title) {
+    const packages = addonPrices.packages.map(function (pkg) {
+      return '<label class="delivery-option"><input type="radio" name="' + id + '-plan" value="' + pkg.days + '"><span>' +
+        pkg.days + ' days, ' + money(pkg.price) + '</span></label>';
+    }).join('');
+    return '<fieldset class="cw-addon" data-addon="' + id + '">' +
+      '<legend>' + title + '</legend>' +
+      '<div class="cw-choice">' +
+      '<label class="delivery-option"><input type="radio" name="' + id + '-plan" value="per_day" checked><span>Day to day, ' + money(addonPrices.perDay) + ' per day</span></label>' +
+      packages +
+      '</div>' +
+      '<div class="field cw-days"><label for="' + id + '-days">Number of days</label>' +
+      '<input id="' + id + '-days" data-days type="number" min="1" max="365" value="1" inputmode="numeric"></div>' +
+      '<p>Total <strong class="cw-total" data-total>' + money(addonPrices.perDay) + '</strong></p>' +
+      '<button type="button" class="btn btn-outline" disabled>Coming soon</button>' +
+      '</fieldset>';
+  }
+
+  function pricingHtml() {
+    return '<section class="cw-block" id="cw-pricing">' +
+      '<h2>Membership and add-ons</h2>' +
+      '<section class="cw-price"><p class="cw-kicker">Membership</p><strong>' + PRICE + '</strong>' +
+      '<p>' + PERIOD + '. Alerts are included. There is no separate alerts fee. ' + CONFIRMED + '.</p></section>' +
+      '<p>Add-on prices are ' + CONFIRMED + '. Using this same list for both priority posts and nationwide promotion is [to confirm]. Buy is coming soon. Nothing is charged.</p>' +
+      addonPicker('priority', 'Priority placement') +
+      addonPicker('nationwide', 'Nationwide promotion') +
+      '</section>';
+  }
+
+  function updateAddon(picker) {
+    const chosen = picker.querySelector('input[type="radio"]:checked');
+    const plan = chosen ? chosen.value : 'per_day';
+    const daysWrap = picker.querySelector('.cw-days');
+    const daysInput = picker.querySelector('[data-days]');
+    const totalEl = picker.querySelector('[data-total]');
+    let total = 0;
+    if (plan === 'per_day') {
+      if (daysWrap) daysWrap.hidden = false;
+      const days = Math.min(365, Math.max(1, parseInt(daysInput && daysInput.value, 10) || 1));
+      total = Math.round(days * addonPrices.perDay * 100) / 100;
+    } else {
+      if (daysWrap) daysWrap.hidden = true;
+      const pkg = addonPrices.packages.filter(function (item) { return String(item.days) === plan; })[0];
+      total = pkg ? Number(pkg.price) : 0;
+    }
+    if (totalEl) totalEl.textContent = money(total);
+  }
+
+  function refreshAddons() {
+    root.querySelectorAll('[data-addon]').forEach(updateAddon);
+  }
 
   function radiusField() {
     return '<div class="field">' +
@@ -179,6 +243,7 @@
     if (name === 'post') return renderPost();
     if (name === 'alerts') return renderAlerts();
     if (name === 'profile') return renderProfile();
+    if (name === 'review') return renderReview();
     if (name === 'posting') return renderPosting(here.parts[1]);
     if (name === 'legal') return renderLegal();
     paint(shell('', '<h1>That page is not part of Card Watch</h1><p class="cw-lede"><a href="#/">Back to Card Watch</a></p>'));
@@ -197,7 +262,7 @@
           '<p class="cw-lede">Anyone can look through card postings. Shops and individuals register to post. Card Watch is run and sponsored by Restored Rarity TCG.</p>' +
           '<ul class="cw-points">' +
             '<li><strong>Browsing stays free.</strong> Search by ZIP and region, or nationwide, with no account.</li>' +
-            '<li><strong>' + PRICE + '</strong> ' + PERIOD + ' to register a shop or an individual.</li>' +
+            '<li><strong>' + PRICE + '</strong> ' + PERIOD + ' to register a shop or an individual. Alerts are included. There is no separate alerts fee. ' + CONFIRMED + '.</li>' +
             '<li class="cw-highlight"><a href="#/browse?scope=nationwide&amp;form=slab">Check slab postings</a> Graded slabs and raw cards can both be posted.</li>' +
             '<li><a href="#/browse?scope=nationwide">Search nationwide</a> The public list shows the card, the city and ZIP, and the date.</li>' +
           '</ul>' +
@@ -218,11 +283,12 @@
         '<div class="cw-actions"><button class="btn btn-primary" type="submit">Show the list</button><a class="btn btn-outline" href="#/browse?scope=nationwide">Nationwide</a></div>' +
         '<p>A street address is not collected. The list shows a city and a ZIP.</p>' +
       '</form>' +
+      pricingHtml() +
       '<section class="cw-block">' +
         '<h2>How a shop or a person uses it</h2>' +
         '<ol class="cw-steps">' +
-          '<li class="cw-step"><b>1</b><div><h3>Register</h3><p>A shop or an individual. The price is ' + PRICE + ' ' + PERIOD + '. No phone number and no street address.</p></div></li>' +
-          '<li class="cw-step"><b>2</b><div><h3>Post a card</h3><p>Post one card, raw or in a slab. Priority placement and nationwide promotion are add-ons. Their prices are [to confirm].</p></div></li>' +
+          '<li class="cw-step"><b>1</b><div><h3>Register</h3><p>A shop or an individual. The price is ' + PRICE + ' ' + PERIOD + '. Registration is immediate. ' + CONFIRMED + '. No phone number and no street address.</p></div></li>' +
+          '<li class="cw-step"><b>2</b><div><h3>Post a card</h3><p>Post one card, raw or in a slab. A new post stays hidden until an admin approves it. ' + CONFIRMED + '. Priority placement and nationwide promotion are optional add-ons. The duration prices are ' + CONFIRMED + '. Using the same list for both is [to confirm].</p></div></li>' +
           '<li class="cw-step"><b>3</b><div><h3>Your region sees the list</h3><p>People nearby can filter the list with no account. Browsing stays free.</p></div></li>' +
         '</ol>' +
       '</section>' +
@@ -238,7 +304,7 @@
       '<h2>10% off Restored Rarity services</h2>' +
       '<p>Registered members receive 10% off Restored Rarity services. Browsing Card Watch stays free.</p>' +
       '<p class="cw-flag">How to claim: confirmed by Scott Dec 17, 2026</p>' +
-      '<p>Enter the member code on the Restored Rarity submission form. It is checked there. It is separate from a referral code, and the two do not stack.</p>' +
+      '<p>Enter the member code on the Restored Rarity submission form. It is checked there. The 10% member discount does not stack with a referral-code discount. Banked referral credits on that code are separate. Whether they can raise the total above 10% is [to confirm].</p>' +
       '<div class="cw-actions"><a class="btn btn-outline" href="/#pricing">Restored Rarity services</a>' +
       (compact ? '<a class="btn btn-outline" href="#/profile">Open the member panel</a>' : '') +
       '</div></section>';
@@ -256,6 +322,7 @@
 
   async function renderHome() {
     paint(homeHtml());
+    refreshAddons();
     const slot = document.getElementById('cw-recent');
     try {
       const rows = await request('/rest/v1/rpc/card_watch_browse', {
@@ -335,7 +402,7 @@
       paint(shell('profile', '<h1>You are signed in</h1><p class="cw-lede"><a href="#/profile">Go to your profile</a></p>'));
       return;
     }
-    const price = '<section class="cw-price" id="register-price"><p class="cw-kicker">Price</p><strong>' + PRICE + '</strong><p>' + PERIOD + ' for a shop or an individual.</p><p>' + MEMBERSHIP + '</p></section>';
+    const price = '<section class="cw-price" id="register-price"><p class="cw-kicker">Price</p><strong>' + PRICE + '</strong><p>' + PERIOD + ' for a shop or an individual. Alerts are included. There is no separate alerts fee. ' + CONFIRMED + '.</p><p>' + MEMBERSHIP + '</p></section>';
     if (reg.step === 'review') {
       paint(shell('', price +
         '<section class="cw-panel" id="register-review">' +
@@ -347,11 +414,12 @@
         '<div><dt>Region</dt><dd>' + PUB.esc(reg.city) + ' · ' + PUB.esc(reg.zip) + '</dd></div>' +
         '<div><dt>Price</dt><dd>' + PRICE + ' ' + PERIOD + '</dd></div>' +
         '<div><dt>Billing</dt><dd>Billed monthly</dd></div>' +
+        (reg.referral ? '<div><dt>Referral code</dt><dd>' + PUB.esc(reg.referral) + '</dd></div>' : '') +
         '</dl>' +
         '<aside class="cw-pay" id="pay-placeholder"><p class="cw-kicker">Payment</p><p><strong>[payment setup to confirm]</strong></p><p>Nothing is charged here. The account is saved as pending payment.</p></aside>' +
         (reg.error ? '<p class="cw-error" role="alert">' + PUB.esc(reg.error) + '</p>' : '') +
         '<div class="cw-actions"><button class="btn btn-primary" type="button" id="cw-create"' + (reg.busy ? ' disabled' : '') + '>Create account</button><button class="btn btn-outline" type="button" id="cw-back">Back</button></div>' +
-        '<p>Vendor verification, and who is allowed to post, is [to confirm].</p>' +
+        '<p>Registration is immediate. No one approves the account. ' + CONFIRMED + '. A new post stays hidden until an admin approves it.</p>' +
         '</section>'));
       return;
     }
@@ -371,6 +439,7 @@
       field('ZIP code', 'reg-zip', 'text', reg.zip, 'postal-code') +
       '</div>' +
       '<p>We use the city and ZIP as your region. A street address is not collected.</p>' +
+      '<div class="field"><label for="reg-referral">Referral code <span class="hint-inline">(optional)</span></label><input id="reg-referral" maxlength="20" autocomplete="off" value="' + PUB.esc(reg.referral) + '"><p>A friend\'s Card Watch referral code. Each successful referral earns them 5% credit. ' + CONFIRMED + '.</p></div>' +
       (reg.error ? '<p class="cw-error" role="alert">' + PUB.esc(reg.error) + '</p>' : '') +
       '<div class="cw-actions"><button class="btn btn-primary" type="submit">Review registration</button></div>' +
       '<p>Next is not a checkout. Payment setup is [payment setup to confirm]. Already registered? <a href="#/signin">Sign in</a></p>' +
@@ -403,7 +472,7 @@
 
   async function renderPost() {
     if (!session) {
-      paint(shell('post', '<h1>Post a card</h1><p class="cw-lede">Sign in to post. <a href="#/signin">Sign in</a> or <a href="#/register">register</a>.</p><p>Vendor verification, and who is allowed to post, is [to confirm].</p>'));
+      paint(shell('post', '<h1>Post a card</h1><p class="cw-lede">Sign in to post. <a href="#/signin">Sign in</a> or <a href="#/register">register</a>.</p><p>Registration is immediate. ' + CONFIRMED + '. A new post stays hidden until an admin approves it.</p>'));
       return;
     }
     let city = '';
@@ -419,7 +488,7 @@
       '<form class="cw-panel" id="post-form">' +
       '<p class="cw-kicker">Post</p><h1>Post a card</h1>' +
       '<p class="cw-lede">The public list keeps the card, the city and ZIP, and the date. A cert number stays on your account.</p>' +
-      '<p>Vendor verification, and who is allowed to post, is [to confirm]. This draft lets a signed-in shop or individual post while payment is pending.</p>' +
+      '<p>Registration is immediate. ' + CONFIRMED + '. A new post stays hidden until an admin approves it for content and image appropriateness. You can post while payment is pending.</p>' +
       field('Card name', 'post-name', 'text', '', 'off') +
       '<div class="row2">' + field('Set', 'post-set', 'text', '', 'off', true) + field('Number', 'post-number', 'text', '', 'off', true) + '</div>' +
       '<fieldset class="field"><legend>Form</legend><div class="cw-choice">' +
@@ -428,18 +497,19 @@
       '</div></fieldset>' +
       '<div class="field"><label for="post-cert">Cert number</label><input id="post-cert" maxlength="40" autocomplete="off"><p>A cert check with Card Hedge is [to confirm]. The cert number is not on the public list.</p></div>' +
       '<div class="row2">' + field('City', 'post-city', 'text', city, 'address-level2') + field('ZIP code', 'post-zip', 'text', zip, 'postal-code') + '</div>' +
-      '<section class="cw-price"><h2>Add-ons</h2><p>Browsing stays free. Add-ons are optional and are not charged on this page.</p>' +
-      '<label class="delivery-option"><input type="checkbox" id="post-priority"><span>Priority placement. Price <strong class="cw-flag">[to confirm]</strong></span></label>' +
-      '<label class="delivery-option"><input type="checkbox" id="post-nationwide"><span>Nationwide promotion. Price <strong class="cw-flag">[to confirm]</strong></span></label>' +
+      '<section class="cw-price" id="post-addons"><h2>Add-ons</h2><p>Optional. Buy is not connected yet, so nothing on this form is charged.</p>' +
+      addonPicker('priority', 'Priority placement') +
+      addonPicker('nationwide', 'Nationwide promotion') +
       '</section>' +
       '<p id="post-error" class="cw-error" role="alert" hidden></p>' +
       '<div class="cw-actions"><button class="btn btn-primary" type="submit">Save posting</button></div>' +
       '</form>'));
+    refreshAddons();
   }
 
   async function renderAlerts() {
     if (!session) {
-      paint(shell('alerts', '<h1>Alerts</h1><p class="cw-lede"><a href="#/signin">Sign in</a> to keep a notice for a card.</p><p>Whether alerts are paid separately from the ' + PRICE + ' membership is [to confirm]. How a notice is sent is [to confirm].</p>'));
+      paint(shell('alerts', '<h1>Alerts</h1><p class="cw-lede"><a href="#/signin">Sign in</a> to keep a notice for a card.</p><p>Alerts are included in the ' + PRICE + ' membership. There is no separate alerts fee. ' + CONFIRMED + '. How a notice is sent is [to confirm].</p>'));
       return;
     }
     paint(shell('alerts', '<h1>Alerts</h1><p class="cw-loading">Loading your notices…</p>'));
@@ -457,7 +527,7 @@
         : listHtml(notices, 'No matching postings for your notices yet.');
       paint(shell('alerts',
         '<h1>Alerts</h1>' +
-        '<p class="cw-lede">A notice stays on this page when a posting matches a card you are watching. How that notice is sent is [to confirm]. Whether alerts are billed separately from the ' + PRICE + ' membership is [to confirm].</p>' +
+        '<p class="cw-lede">A notice stays on this page when a posting matches a card you are watching. Alerts are included in the ' + PRICE + ' membership. There is no separate alerts fee. ' + CONFIRMED + '. How that notice is sent is [to confirm].</p>' +
         '<form class="cw-panel" id="alert-form">' +
         '<h2>Watch a card</h2>' +
         field('Card name', 'alert-name', 'text', '', 'off') +
@@ -489,7 +559,7 @@
     const id = session.user.id;
     const members = await request('/rest/v1/card_watch_members?user_id=eq.' + id + '&select=id,kind,display_name,city,zip,payment_status,member_discount_code', { auth: true });
     const profiles = await request('/rest/v1/card_watch_profiles?user_id=eq.' + id + '&select=id,logo_path,referral_code,bio', { auth: true });
-    const posts = await request('/rest/v1/card_watch_postings?user_id=eq.' + id + '&select=id,card_name,set_name,card_number,form,city,zip,cert_no,priority,nationwide,created_at&order=created_at.desc', { auth: true });
+    const posts = await request('/rest/v1/card_watch_postings?user_id=eq.' + id + '&select=id,card_name,set_name,card_number,form,city,zip,cert_no,priority,nationwide,status,reject_reason,created_at&order=created_at.desc', { auth: true });
     return {
       member: Array.isArray(members) ? members[0] : null,
       profile: Array.isArray(profiles) ? profiles[0] : null,
@@ -497,9 +567,27 @@
     };
   }
 
+  function creditsHtml(balance) {
+    const amount = balance == null
+      ? (session ? 'The balance could not be loaded.' : 'Sign in to see the amount banked on your code.')
+      : (balance + '%');
+    return '<section class="cw-block" id="cw-credits">' +
+      '<h2>Banked referral credits</h2>' +
+      '<p>Remaining: <strong id="credit-balance">' + PUB.esc(String(amount)) + '</strong></p>' +
+      '<p>Each successful referral earns 5% credit. Credits stack and apply to the next Restored Rarity order when the member code is entered. ' + CONFIRMED + '.</p>' +
+      '<p>The 10% member discount does not stack with a referral-code discount. Referral credits are separate. With the cap on, the total is the smaller of 10% plus credits and the cap, and leftover credit stays banked. With the cap off, the total is 10% plus credits. The cap is [to confirm].</p>' +
+      '</section>';
+  }
+
+  function reviewState(post) {
+    if (post.status === 'approved') return 'Approved';
+    if (post.status === 'rejected') return 'Not approved' + (post.reject_reason ? ': ' + post.reject_reason : '');
+    return 'Pending review';
+  }
+
   async function renderProfile() {
     if (!session) {
-      paint(shell('profile', '<h1>Members</h1><p class="cw-lede"><a href="#/signin">Sign in</a> or <a href="#/register">register</a> to open a profile.</p>' + perkHtml(false)));
+      paint(shell('profile', '<h1>Members</h1><p class="cw-lede"><a href="#/signin">Sign in</a> or <a href="#/register">register</a> to open a profile.</p>' + creditsHtml(null) + perkHtml(false)));
       return;
     }
     paint(shell('profile', '<h1>Your profile</h1><p class="cw-loading">Loading your profile…</p>'));
@@ -533,26 +621,33 @@
     const posts = account.posts.map(function (post) {
       const shown = Object.assign({}, post, { posted_on: centralDate(post.created_at) });
       const privateLines = [];
+      privateLines.push(reviewState(post));
       if (post.cert_no) privateLines.push('Cert number, only on your account: ' + post.cert_no);
-      if (post.priority) privateLines.push('Priority add-on selected. Price [to confirm]. Not charged.');
-      if (post.nationwide) privateLines.push('Nationwide promotion selected. Price [to confirm]. Not charged.');
+      if (post.priority) privateLines.push('Priority add-on selected. Not charged. Buy is coming soon.');
+      if (post.nationwide) privateLines.push('Nationwide promotion selected. Not charged. Buy is coming soon.');
       return '<div class="cw-own">' + PUB.listingHtml(shown) +
         '<div class="cw-private">' + privateLines.map(function (line) { return '<p>' + PUB.esc(line) + '</p>'; }).join('') +
         '<button type="button" class="btn btn-outline" data-delete-post="' + PUB.esc(post.id) + '">Delete this posting</button></div></div>';
     }).join('');
+    let creditBalance = '0';
+    try {
+      const credits = await request('/rest/v1/rpc/card_watch_my_credits', { method: 'POST', auth: true, body: {} });
+      if (credits && credits.remaining_pct != null) creditBalance = String(credits.remaining_pct);
+    } catch (e) { creditBalance = null; }
     paint(shell('profile',
       '<p class="cw-kicker">Members</p><h1>' + PUB.esc(member.display_name) + '</h1>' +
       '<section class="cw-pay"><p class="cw-kicker">Payment</p><p>Status: <strong>' + PUB.esc(member.payment_status) + '</strong></p><p><strong>[payment setup to confirm]</strong> The membership price is ' + PRICE + ' ' + PERIOD + '. Nothing has been charged.</p></section>' +
+      creditsHtml(creditBalance) +
       '<form class="cw-panel" id="profile-form">' +
       '<h2>Profile</h2>' +
       '<div class="field"><label for="logo-file">Logo</label><input id="logo-file" type="file" accept="image/jpeg,image/png,image/webp"><p>The logo is stored in a private folder for your account. It is not shown on the public list. JPG, PNG, or WebP, up to 2 MB.</p><img id="logo-preview" class="cw-logo-preview" alt="" hidden></div>' +
       '<p>Member discount code <strong id="member-discount-code">' + PUB.esc(member.member_discount_code || '') + '</strong> <button type="button" class="btn btn-outline" id="copy-member-code">Copy</button></p>' +
-      '<p>Enter this code in Card Watch member code on the Restored Rarity submission form. It is 10% off Restored Rarity services while the membership is active, and it does not combine with a referral code. confirmed by Scott Dec 17, 2026.</p>' +
+      '<p>Enter this code in Card Watch member code on the Restored Rarity submission form. It is 10% off Restored Rarity services while the membership is active. The 10% does not stack with a referral-code discount. Banked referral credits on this code are applied on that order. Whether they can raise the total above 10% is [to confirm]. ' + CONFIRMED + '.</p>' +
       (member.payment_status === 'active'
         ? ''
         : '<p>This code is saved. It works once the membership is active. confirmed by Scott Dec 17, 2026.</p>') +
       '<p>Referral code <strong id="referral-code">' + PUB.esc(profile.referral_code || '') + '</strong> <button type="button" class="btn btn-outline" id="copy-referral">Copy</button></p>' +
-      '<p>The referral reward is [to confirm]. This is not the member discount code.</p>' +
+      '<p>Each successful referral earns 5% credit on this code. ' + CONFIRMED + '. This is not the member discount code.</p>' +
       '<div class="field"><label for="bio">Short note</label><textarea id="bio" maxlength="500">' + PUB.esc(profile.bio || '') + '</textarea><p>This note stays on your account. It is not a public listing.</p></div>' +
       '<div class="row2">' + field('City', 'pro-city', 'text', member.city, 'address-level2') + field('ZIP code', 'pro-zip', 'text', member.zip, 'postal-code') + '</div>' +
       '<p id="profile-error" class="cw-error" role="alert" hidden></p><p id="profile-ok" class="cw-ok" role="status" hidden></p>' +
@@ -581,6 +676,47 @@
       img.hidden = false;
       img.alt = 'Your logo';
     } catch (e) { /* the profile still shows without the file */ }
+  }
+
+  function reviewTable(rows) {
+    const head = '<table class="cw-review"><thead><tr><th>Card</th><th>Place</th><th>Date</th><th>Approve</th><th>Reject</th></tr></thead>';
+    if (!rows || !rows.length) {
+      return head + '<tbody><tr><td colspan="5">No posts are waiting.</td></tr></tbody></table>';
+    }
+    const body = rows.map(function (post) {
+      const id = PUB.esc(post.id);
+      return '<tr><td>' + PUB.esc(post.card_name) + (post.set_name ? ' · ' + PUB.esc(post.set_name) : '') +
+        (post.card_number ? ' ' + PUB.esc(post.card_number) : '') + ' · ' + PUB.esc(post.form) + '</td>' +
+        '<td>' + PUB.esc(post.city) + ' ' + PUB.esc(post.zip) + '</td>' +
+        '<td>' + PUB.esc(centralDate(post.created_at)) + '</td>' +
+        '<td><button type="button" class="btn btn-primary" data-approve="' + id + '">Approve</button></td>' +
+        '<td><input data-reason="' + id + '" maxlength="300" placeholder="Reason, optional" aria-label="Reject reason"><button type="button" class="btn btn-outline" data-reject="' + id + '">Reject</button></td></tr>';
+    }).join('');
+    return head + '<tbody>' + body + '</tbody></table>';
+  }
+
+  async function renderReview() {
+    const intro = '<p class="cw-kicker">Review</p><h1>Post review</h1>' +
+      '<p class="cw-lede">New posts stay hidden until an admin approves them for content and image appropriateness. ' + CONFIRMED + '.</p>';
+    if (!session) {
+      paint(shell('review', intro + '<p><a href="#/signin">Sign in</a> with a Restored Rarity admin account to approve or reject posts.</p>' + reviewTable([])));
+      return;
+    }
+    paint(shell('review', intro + '<p class="cw-loading">Loading the queue…</p>'));
+    let admin = false;
+    try {
+      admin = await request('/rest/v1/rpc/is_admin', { method: 'POST', auth: true, body: {} }) === true;
+    } catch (e) { admin = false; }
+    if (!admin) {
+      paint(shell('review', intro + '<p>This queue is for Restored Rarity admins.</p>' + reviewTable([])));
+      return;
+    }
+    try {
+      const rows = await request('/rest/v1/card_watch_postings?status=eq.pending&select=id,card_name,set_name,card_number,form,city,zip,created_at&order=created_at.asc', { auth: true });
+      paint(shell('review', intro + '<p id="review-error" class="cw-error" role="alert" hidden></p>' + reviewTable(Array.isArray(rows) ? rows : [])));
+    } catch (error) {
+      paint(shell('review', intro + loadError(error)));
+    }
   }
 
   async function renderPosting(id) {
@@ -655,6 +791,11 @@
           city: reg.city,
           zip: reg.zip
         });
+        if (reg.referral) {
+          try {
+            await request('/rest/v1/rpc/card_watch_record_referral', { method: 'POST', auth: true, body: { p_code: reg.referral } });
+          } catch (e) { /* an unknown code earns nothing; the account still exists */ }
+        }
         reg.password = '';
         location.hash = '#/profile';
         return;
@@ -737,6 +878,7 @@
       reg.password = valueOf('reg-password');
       reg.city = valueOf('reg-city').trim();
       reg.zip = PUB.digits(valueOf('reg-zip'));
+      reg.referral = valueOf('reg-referral').trim().toUpperCase();
       reg.error = '';
       if (reg.zip.length !== 5) reg.error = 'Enter a five-digit ZIP.';
       else if (reg.password.length < 8) reg.error = 'Use at least 8 characters for the password.';
@@ -783,8 +925,8 @@
         cert_no: valueOf('post-cert').trim(),
         city: valueOf('post-city').trim(),
         zip: PUB.digits(valueOf('post-zip')),
-        priority: !!document.getElementById('post-priority').checked,
-        nationwide: !!document.getElementById('post-nationwide').checked
+        priority: false,
+        nationwide: false
       };
       if (payload.zip.length !== 5) return show('post-error', 'Enter a five-digit ZIP.');
       show('post-error', '');
@@ -904,6 +1046,25 @@
       createAccount();
       return;
     }
+    const approveId = target.getAttribute('data-approve');
+    const rejectId = target.getAttribute('data-reject');
+    if ((approveId || rejectId) && session) {
+      const id = approveId || rejectId;
+      const reasonEl = document.querySelector('[data-reason="' + id + '"]');
+      const reason = reasonEl ? reasonEl.value.trim() : '';
+      try {
+        await request('/rest/v1/card_watch_postings?id=eq.' + id, {
+          method: 'PATCH',
+          auth: true,
+          headers: { Prefer: 'return=minimal' },
+          body: approveId ? { status: 'approved', reject_reason: '' } : { status: 'rejected', reject_reason: reason }
+        });
+        renderReview();
+      } catch (error) {
+        show('review-error', error.message);
+      }
+      return;
+    }
     if (target.id === 'copy-referral' || target.id === 'copy-member-code') {
       const code = document.getElementById(target.id === 'copy-member-code' ? 'member-discount-code' : 'referral-code');
       const text = code ? (code.textContent || '').trim() : '';
@@ -922,8 +1083,27 @@
     }
   }
 
+  function onAddonChange(event) {
+    const picker = event.target.closest && event.target.closest('[data-addon]');
+    if (picker) updateAddon(picker);
+  }
+
+  async function loadAddonPrices() {
+    if (!ready) return;
+    try {
+      const rows = await request('/rest/v1/card_watch_addon_prices?select=code,days,price&order=sort_order.asc');
+      if (!Array.isArray(rows) || !rows.length) return;
+      const perDay = rows.filter(function (row) { return row.code === 'per_day'; })[0];
+      const packages = rows.filter(function (row) { return row.code !== 'per_day' && row.days; })
+        .map(function (row) { return { days: Number(row.days), price: Number(row.price) }; });
+      if (perDay && packages.length) addonPrices = { perDay: Number(perDay.price), packages: packages };
+    } catch (e) { /* built-in prices match the migration */ }
+  }
+
   root.addEventListener('submit', onSubmit);
   root.addEventListener('click', onClick);
+  root.addEventListener('change', onAddonChange);
+  root.addEventListener('input', onAddonChange);
   window.addEventListener('hashchange', render);
-  refreshIfNeeded().then(render, render);
+  loadAddonPrices().then(refreshIfNeeded).then(render, render);
 })();

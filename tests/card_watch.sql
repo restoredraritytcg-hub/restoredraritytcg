@@ -42,6 +42,13 @@ begin
   if (select count(*) from public.card_watch_postings where cert_no like 'SECRET%') <> 2 then
     raise exception 'owner could not read the private cert';
   end if;
+  update public.card_watch_postings set status = 'approved';
+  if (select count(*) from public.card_watch_postings p where p.status <> 'pending') <> 0 then
+    raise exception 'the poster approved their own post';
+  end if;
+  if (select count(*) from public.card_watch_browse('nationwide', null, 'all', null, null)) <> 0 then
+    raise exception 'a pending post was public';
+  end if;
 end $$;
 
 update public.card_watch_members
@@ -71,6 +78,7 @@ end $$;
 
 reset role;
 select set_config('request.jwt.claims', '', true);
+update public.card_watch_postings set status = 'approved';
 
 do $$
 declare cols text;
@@ -253,6 +261,46 @@ begin
   ));
   if coalesce(result ->> 'card_watch_discount', 'x') <> '' then
     raise exception 'blank code stored a discount';
+  end if;
+
+  perform public.card_watch_earn_referral(
+    (select referral_code from public.card_watch_profiles
+      where user_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
+    'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+    null
+  );
+  if public.card_watch_credit_balance('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa') <> 5 then
+    raise exception 'signup referral did not earn 5';
+  end if;
+  update public.card_watch_members set payment_status = 'active'
+    where user_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  result := public.intake_submit(jsonb_build_object(
+    'name', 'Buyer', 'email', 'buyer-cap@example.com',
+    'card_watch_code', (select member_discount_code from public.card_watch_members
+      where user_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
+    'cards', jsonb_build_array(jsonb_build_object('name', 'Card'))
+  ));
+  if result ->> 'card_watch_discount' <> '10%' then
+    raise exception 'cap kept discount at %', result ->> 'card_watch_discount';
+  end if;
+  if public.card_watch_credit_balance('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa') <> 5 then
+    raise exception 'capped credit was consumed';
+  end if;
+  update public.card_watch_settings set value = 'null'::jsonb where key = 'discount_cap_pct';
+  result := public.intake_submit(jsonb_build_object(
+    'name', 'Buyer', 'email', 'buyer-nocap@example.com',
+    'card_watch_code', (select member_discount_code from public.card_watch_members
+      where user_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
+    'cards', jsonb_build_array(jsonb_build_object('name', 'Card'))
+  ));
+  if result ->> 'card_watch_discount' <> '15%' then
+    raise exception 'uncapped discount was %', result ->> 'card_watch_discount';
+  end if;
+  if (public.card_watch_recorded_discount(result ->> 'code') ->> 'discount') <> '15%' then
+    raise exception 'recorded discount was not 15';
+  end if;
+  if public.card_watch_credit_balance('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa') <> 0 then
+    raise exception 'uncapped credit was not consumed';
   end if;
 end $$;
 

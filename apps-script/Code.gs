@@ -253,9 +253,11 @@ function doPost(e) {
       var timestamp = new Date();
       refCode = String(record.referralCode || '').trim().toUpperCase();
       refValid = refCode && isValidReferralCode(refCode);
-      // confirmed by Scott Dec 17, 2026. An active member code is 10% and does not stack with the referral discount.
-      var cw = cardWatchOffer_(record.cardWatchCode);
-      if (cw.apply && cw.discount === '10%') refValid = false;
+      // confirmed by Scott Dec 17, 2026. The member code does not stack with a referral-code discount.
+      // Referral credits may raise the total. The cap is [to confirm]. The stored percent is the one intake already applied.
+      var cw = cardWatchRecorded_(record.id);
+      if (!cw.apply) cw = cardWatchOffer_(record.cardWatchCode);
+      if (cw.apply && cardWatchPercent_(cw.discount) != null) refValid = false;
       ref = refFromId_(record.id || '');
       var firstStage = STAGES[0];
 
@@ -277,18 +279,18 @@ function doPost(e) {
         writeCardSetInfo_(cardSheet, cardSheet.getLastRow(), card);
         logHistory_(record.id || '', i + 1, card.card || '', firstStage, 'Submitted on website');
       });
-      if (cw.apply && cw.discount === '10%') {
+      if (cw.apply && cardWatchPercent_(cw.discount) != null) {
         try {
           var discCol = quoteCol_(subSheet, 'Your Discount');
           subSheet.getRange(subSheet.getLastRow(), discCol).setNumberFormat('@').setValue(cw.discount);
         } catch (err) { console.error('Card Watch discount column failed: ' + err); }
       }
       try { quote = recalcQuote_(record.id || ''); } catch (err) { console.error('Quote failed: ' + err); }
-      if (cw.apply && cw.discount === '10%') {
+      if (cw.apply && cardWatchPercent_(cw.discount) != null) {
         try {
           var notesCol = quoteCol_(subSheet, 'Quote Notes');
           var prevNotes = String(subSheet.getRange(subSheet.getLastRow(), notesCol).getValue() || '');
-          var cwNote = 'Card Watch member code ' + cw.code + ': ' + cw.discount + '. Referral discount was not added.';
+          var cwNote = 'Card Watch member code ' + (record.cardWatchCode || cw.code || '') + ': ' + cw.discount + '. A referral-code discount was not added. Referral credits, if any, are already in that percent. The cap is [to confirm].';
           subSheet.getRange(subSheet.getLastRow(), notesCol).setValue(prevNotes ? prevNotes + '\n' + cwNote : cwNote);
         } catch (err) { console.error('Card Watch quote note failed: ' + err); }
       }
@@ -1157,6 +1159,37 @@ function referralPctText_() { return Math.round(quotePricing_().referralRate * 1
 /** Asks Supabase whether a Card Watch member code is active. The discount
  *  string comes back from the database. A missing function or a network
  *  error does not apply a discount. confirmed by Scott Dec 17, 2026. */
+function cardWatchPercent_(text) {
+  var match = String(text || '').trim().match(/^(\d+(?:\.\d+)?)%$/);
+  if (!match) return null;
+  var n = Number(match[1]);
+  return n >= 0 && n <= 100 ? n : null;
+}
+
+/** The percent intake_submit stored on this order, including referral credits. */
+function cardWatchRecorded_(orderCode) {
+  orderCode = String(orderCode || '').trim();
+  if (!orderCode || typeof SUPABASE_URL !== 'string' || typeof SUPABASE_KEY !== 'string' || !SUPABASE_URL || !SUPABASE_KEY) {
+    return { apply: false };
+  }
+  try {
+    var res = UrlFetchApp.fetch(SUPABASE_URL + '/rest/v1/rpc/card_watch_recorded_discount', {
+      method: 'post',
+      contentType: 'application/json',
+      headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY },
+      payload: JSON.stringify({ p_order: orderCode }),
+      muteHttpExceptions: true
+    });
+    if (res.getResponseCode() >= 300) return { apply: false };
+    var body = JSON.parse(res.getContentText() || '{}');
+    if (!body || body.apply !== true || cardWatchPercent_(body.discount) == null) return { apply: false };
+    return { apply: true, discount: String(body.discount) };
+  } catch (err) {
+    console.error('Card Watch recorded discount failed: ' + err);
+    return { apply: false };
+  }
+}
+
 function cardWatchOffer_(code) {
   code = String(code || '').trim().toUpperCase();
   if (!code) return { apply: false };

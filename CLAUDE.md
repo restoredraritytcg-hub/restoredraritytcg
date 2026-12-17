@@ -678,9 +678,12 @@ arrow keys (Alt = outer marker), save, or reset to auto.
 35. **Built Dec 17, 2026 (draft PR, not merged, SQL not run):** Card Watch at `/card-watch/`.
     Free browsing by ZIP, by the first three ZIP digits, or nationwide. Shops and individuals register at
     $9.99 per month, billed monthly. Registration creates a profile with `payment_status` pending. Checkout is a
-    visible placeholder, `[payment setup to confirm]`. Priority posts and nationwide promotion are add-ons with
-    prices `[to confirm]`. Profiles have a private logo upload and a referral code. Alerts are watches on the
-    account; how a notice is sent, and whether alerts are billed separately, are `[to confirm]`.     Members see
+    visible placeholder, `[payment setup to confirm]`. Alerts are included in the $9.99 membership.
+    There is no separate alerts fee. That is confirmed by Scott Dec 17, 2026. How a notice is sent is
+    still `[to confirm]`. Add-on prices are $1.25 per day, 5 days $4.99, 15 days $13.99, and 30 days $25.99,
+    confirmed by Scott Dec 17, 2026. Using that same list for both priority posts and nationwide promotion
+    is `[to confirm]`. Buy stays "Coming soon" until a payment processor is chosen. Profiles have a private
+    logo upload and a referral code. Members see
     10% off Restored Rarity services. How they claim it, by entering their member code on the
     submission form, is confirmed by Scott Dec 17, 2026. The page says registration helps
     widen the search. It does not say a card will be located. Public rows are the card, the city and ZIP, and
@@ -695,9 +698,21 @@ arrow keys (Alt = outer marker), save, or reset to auto.
     Same draft: each member also gets a separate discount code (`CW-` plus 6 unambiguous
     characters), distinct from the referral code. It is shown on the profile. The submission
     form has an optional Card Watch member code field. `intake_submit` checks it and records
-    the code and a 10% discount only while the membership is active. A referral code is not
-    added on top. Those four rules are confirmed by Scott Dec 17, 2026. The SQL is still only in the dated file
-    and `schema.sql`, not in `RUN-NEXT`, and it has not been run on the live database.
+    the code and a 10% member discount only while the membership is active. A referral-code
+    discount is not added on top of that 10%. Those four rules are confirmed by Scott Dec 17, 2026.
+    Each successful referral also earns the referring member a 5% credit, confirmed by Scott
+    Dec 17, 2026. Credits stack in `card_watch_credit_ledger` and are applied when that member's
+    code is entered. `card_watch_settings.discount_cap_pct` defaults to 10 (null means no cap).
+    With the cap on, the total is the smaller of 10% plus credits and the cap, and leftover credit
+    stays banked. With the cap off, the total is 10% plus credits. Whether credits may pass 10%
+    is `[to confirm]`. The profile shows the banked amount. New posts start `pending` and stay
+    off the public list until an admin approves them (`approved` or `rejected`, with an optional
+    reason). The review queue is `#/review` and uses `is_admin()`. The poster sees Pending review.
+    That moderation is confirmed by Scott Dec 17, 2026. Registration itself is immediate: there is
+    no account-approval step, confirmed by Scott Dec 17, 2026. Payment status stays pending until
+    a processor is chosen. The payment processor is still `[to confirm]`. The SQL is still only in
+    the dated file and `schema.sql`, not in `RUN-NEXT`, and it has not been run on the live database.
+    The Sheet quote uses the stored percent only after `apps-script/Code.gs` is pasted and redeployed.
 
 **Keep this file current:** the owner wants this Status section updated whenever a step is finished or a
 next step is decided — do it as part of the work, without being asked.

@@ -53,12 +53,21 @@ create table if not exists public.card_watch_postings (
   zip           text not null check (zip ~ '^[0-9]{5}$'),
   priority      boolean not null default false,
   nationwide    boolean not null default false,
+  -- confirmed by Scott Dec 17, 2026. Hidden until an admin approves the post.
+  status        text not null default 'pending' check (status in ('pending', 'approved', 'rejected')),
+  reject_reason text not null default '',
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now(),
   check (char_length(set_name) <= 80),
   check (char_length(card_number) <= 32),
   check (char_length(cert_no) <= 40)
 );
+
+alter table public.card_watch_postings add column if not exists status text not null default 'pending';
+alter table public.card_watch_postings add column if not exists reject_reason text not null default '';
+alter table public.card_watch_postings drop constraint if exists card_watch_postings_status_check;
+alter table public.card_watch_postings add constraint card_watch_postings_status_check
+  check (status in ('pending', 'approved', 'rejected'));
 
 create table if not exists public.card_watch_alerts (
   id            uuid primary key default gen_random_uuid(),
@@ -84,7 +93,7 @@ comment on table public.card_watch_postings is
 comment on column public.card_watch_postings.cert_no is
   'Private. A Card Hedge cert check is not wired. [to confirm]';
 comment on table public.card_watch_alerts is
-  'A notice watch for the signed-in account. Delivery (email or otherwise) is not sent from here. [to confirm]';
+  'A notice watch included in the $9.99 monthly membership. There is no separate alerts fee. confirmed by Scott Dec 17, 2026. How a notice is sent is [to confirm].';
 
 create index if not exists card_watch_members_user_idx on public.card_watch_members (user_id);
 create index if not exists card_watch_profiles_user_idx on public.card_watch_profiles (user_id);
@@ -191,8 +200,18 @@ begin
   ) then
     raise exception 'Register a Card Watch profile before posting';
   end if;
-  if tg_op = 'UPDATE' then
+  if tg_op = 'INSERT' then
+    new.status := 'pending';
+    new.reject_reason := '';
+  elsif tg_op = 'UPDATE' then
     new.created_at := old.created_at;
+    if (select auth.uid()) is not null and not public.is_admin() then
+      new.status := old.status;
+      new.reject_reason := old.reject_reason;
+    end if;
+  end if;
+  if new.status not in ('pending', 'approved', 'rejected') then
+    new.status := 'pending';
   end if;
   new.updated_at := now();
   return new;
@@ -299,6 +318,7 @@ as $$
       or (p_scope = 'zip' and p_zip ~ '^[0-9]{5}$' and p.zip = p_zip)
       or (p_scope = 'zip3' and p_zip ~ '^[0-9]{5}$' and left(p.zip, 3) = left(p_zip, 3))
     )
+    and p.status = 'approved'
     and (coalesce(p_form, 'all') = 'all' or p.form = p_form)
     and (
       coalesce(btrim(p_query), '') = ''
@@ -342,7 +362,8 @@ as $$
     (p.created_at at time zone 'America/Chicago')::date as posted_on
   from public.card_watch_alerts a
   join public.card_watch_postings p on p.user_id <> a.user_id
-  where (select auth.uid()) is not null
+  where p.status = 'approved'
+    and (select auth.uid()) is not null
     and a.user_id = (select auth.uid())
     and (
       p.card_name ilike public.card_watch_like(btrim(a.card_name)) escape '\'
@@ -374,7 +395,8 @@ select
   city,
   zip,
   (created_at at time zone 'America/Chicago')::date as posted_on
-from public.card_watch_postings;
+from public.card_watch_postings
+where status = 'approved';
 
 revoke all on table public.card_watch_public_postings from public, anon, authenticated;
 grant select on table public.card_watch_public_postings to anon, authenticated;
@@ -439,6 +461,16 @@ create policy card_watch_postings_update on public.card_watch_postings
 create policy card_watch_postings_delete on public.card_watch_postings
   for delete to authenticated
   using ((select auth.uid()) = user_id);
+
+drop policy if exists card_watch_postings_admin_select on public.card_watch_postings;
+create policy card_watch_postings_admin_select on public.card_watch_postings
+  for select to authenticated
+  using (public.is_admin());
+drop policy if exists card_watch_postings_admin_update on public.card_watch_postings;
+create policy card_watch_postings_admin_update on public.card_watch_postings
+  for update to authenticated
+  using (public.is_admin())
+  with check (public.is_admin());
 
 drop policy if exists card_watch_alerts_select on public.card_watch_alerts;
 drop policy if exists card_watch_alerts_insert on public.card_watch_alerts;
@@ -522,7 +554,8 @@ create policy card_watch_logo_delete on storage.objects
 -- --------------------------------------------------------------------- member discount
 -- confirmed by Scott Dec 17, 2026. A second code, not the profile referral code.
 -- Generated when the member row is created. Not readable by the public.
--- 10% while the membership is active. It does not stack with the referral discount.
+-- 10% while the membership is active. It does not stack with a referral-code discount.
+-- Referral credits are extra. card_watch_settings.discount_cap_pct limits the total. [to confirm]
 
 alter table public.card_watch_members drop constraint if exists card_watch_members_payment_status_check;
 alter table public.card_watch_members add constraint card_watch_members_payment_status_check
@@ -584,7 +617,8 @@ begin
       'error', 'That Card Watch membership isn''t active, so the member discount can''t be applied. You can submit without the code.'
     );
   end if;
-  -- confirmed by Scott Dec 17, 2026. 10% maximum. The member code does not stack with a referral code.
+  -- confirmed by Scott Dec 17, 2026. This is the 10% member portion.
+  -- Referral credits are added in intake_submit. The cap is [to confirm].
   return jsonb_build_object('apply', true, 'discount', '10%', 'code', v_code);
 end $$;
 
@@ -599,6 +633,7 @@ begin
   end if;
   execute 'alter table public.submissions add column if not exists card_watch_code text not null default ''''';
   execute 'alter table public.submissions add column if not exists card_watch_discount text not null default ''''';
+  execute 'alter table public.submissions add column if not exists card_watch_credit_pct numeric(6,2) not null default 0';
 end $$;
 
 do $$
@@ -609,7 +644,7 @@ begin
   execute $c$comment on column public.submissions.card_watch_code is
     'Card Watch member code accepted for this submission. Empty when none was used. confirmed by Scott Dec 17, 2026'$c$;
   execute $c$comment on column public.submissions.card_watch_discount is
-    'Discount applied from the member code. 10% when an active code is used. Empty otherwise. Not stacked with a referral discount. confirmed by Scott Dec 17, 2026'$c$;
+    'Total percent from the member code. The 10% member discount does not stack with a sheet referral code. Banked referral credits may be added, limited by card_watch_settings.discount_cap_pct. confirmed by Scott Dec 17, 2026. Whether credits can pass 10% is [to confirm].'$c$;
 end $$;
 
 -- Replaces the intake function above once Card Watch codes exist. The client
@@ -625,6 +660,11 @@ declare
   v_discount text := '';
   v_referral text := upper(trim(coalesce(p ->> 'referral_code', '')));
   v_notes text;
+  v_member uuid;
+  v_credit numeric(6,2) := 0;
+  v_remaining numeric(6,2) := 0;
+  v_cap numeric;
+  v_total numeric(6,2) := 0;
 begin
   if coalesce(trim(p ->> 'name'), '') = '' then raise exception 'name required'; end if;
   if jsonb_typeof(p -> 'cards') <> 'array' or jsonb_array_length(p -> 'cards') = 0 then
@@ -637,7 +677,24 @@ begin
   end if;
   if coalesce((v_offer ->> 'apply')::boolean, false) then
     v_code := v_offer ->> 'code';
-    v_discount := v_offer ->> 'discount';
+    select user_id into v_member from public.card_watch_members where member_discount_code = v_code for update;
+    v_remaining := public.card_watch_credit_balance(v_member);
+    v_cap := public.card_watch_discount_cap();
+    -- confirmed by Scott Dec 17, 2026: 10% member discount, plus banked referral credits.
+    -- [to confirm] discount_cap_pct. Null means no cap: total is 10% plus credits.
+    -- A number means the total is the smaller of (10% plus credits) and that cap.
+    -- Credit above the cap stays banked. The default is 10, so credits wait.
+    if v_cap is null then
+      v_total := 10 + v_remaining;
+      v_credit := v_remaining;
+    else
+      v_total := least(10 + v_remaining, v_cap);
+      v_credit := least(v_remaining, greatest(0, v_total - 10));
+    end if;
+    v_discount := case
+      when v_total = trunc(v_total) then trunc(v_total)::int::text || '%'
+      else trim(to_char(v_total, 'FM999990.00')) || '%'
+    end;
   end if;
 
   if v_email is not null then
@@ -653,20 +710,31 @@ begin
       where id = c.id returning * into c;
   end if;
 
-  v_notes := left(coalesce(p ->> 'intake_info', ''), 3500);
+  v_notes := left(coalesce(p ->> 'intake_info', ''), 3200);
   if v_discount <> '' then
     v_notes := left(v_notes || E'\nCard Watch member discount: ' || v_code || ' ' || v_discount ||
+      E'\nThe 10% member discount does not stack with a referral-code discount.' ||
+      case when v_credit > 0
+        then E'\nReferral credits applied: ' || trim(to_char(v_credit, 'FM999990.##')) || '%.'
+        else '' end ||
       case when v_referral <> ''
-        then E'\nReferral discount was not added because the member code takes precedence.'
+        then E'\nA referral-code discount was not added because the member code takes precedence.'
         else '' end, 4000);
   end if;
 
   insert into public.submissions (
-    customer_id, status, service, customer_notes, internal_notes, card_watch_code, card_watch_discount
+    customer_id, status, service, customer_notes, internal_notes,
+    card_watch_code, card_watch_discount, card_watch_credit_pct
   ) values (
     c.id, 'submitted', left(coalesce(p ->> 'service', ''), 200),
-    left(coalesce(p ->> 'notes', ''), 4000), v_notes, v_code, v_discount
+    left(coalesce(p ->> 'notes', ''), 4000), v_notes, v_code, v_discount, v_credit
   ) returning * into s;
+
+  if v_credit > 0 and v_member is not null then
+    insert into public.card_watch_credit_ledger (user_id, entry_type, amount_pct, submission_id, note)
+    values (v_member, 'applied', v_credit, s.id, 'Applied on ' || s.code);
+  end if;
+  perform public.card_watch_earn_referral(v_referral, v_member, s.id);
 
   for card in select * from jsonb_array_elements(p -> 'cards') loop
     n := n + 1;
@@ -682,6 +750,202 @@ begin
   return jsonb_build_object(
     'code', s.code, 'token', c.share_token, 'storage_key', c.storage_key,
     'cards', n, 'card_ids', v_ids,
-    'card_watch_code', v_code, 'card_watch_discount', v_discount
+    'card_watch_code', v_code, 'card_watch_discount', v_discount,
+    'card_watch_credit_pct', v_credit
   );
 end $$;
+
+-- --------------------------------------------------------------------- referral credits and add-on prices
+
+create table if not exists public.card_watch_settings (
+  key   text primary key,
+  value jsonb
+);
+
+insert into public.card_watch_settings (key, value)
+values ('discount_cap_pct', '10'::jsonb)
+on conflict (key) do nothing;
+
+comment on table public.card_watch_settings is
+  'discount_cap_pct defaults to 10. Null means referral credits can raise the total above the 10% member discount. Whether they can is [to confirm].';
+
+alter table public.card_watch_settings enable row level security;
+revoke all on table public.card_watch_settings from public, anon, authenticated;
+
+create table if not exists public.card_watch_credit_ledger (
+  id               uuid primary key default gen_random_uuid(),
+  user_id          uuid not null references auth.users (id) on delete cascade,
+  entry_type       text not null check (entry_type in ('earned', 'applied')),
+  amount_pct       numeric(6,2) not null check (amount_pct > 0),
+  referred_user_id uuid,
+  submission_id    uuid,
+  note             text not null default '',
+  created_at       timestamptz not null default now()
+);
+
+create index if not exists card_watch_credit_user_idx
+  on public.card_watch_credit_ledger (user_id, created_at);
+
+alter table public.card_watch_credit_ledger enable row level security;
+drop policy if exists card_watch_credit_select on public.card_watch_credit_ledger;
+create policy card_watch_credit_select on public.card_watch_credit_ledger
+  for select to authenticated
+  using ((select auth.uid()) = user_id or public.is_admin());
+
+revoke all on table public.card_watch_credit_ledger from public, anon, authenticated;
+grant select on table public.card_watch_credit_ledger to authenticated;
+
+comment on table public.card_watch_credit_ledger is
+  'Referral credits. 5% earned per successful referral. Applied when that member enters their member code. confirmed by Scott Dec 17, 2026.';
+
+create or replace function public.card_watch_credit_balance(p_user uuid)
+returns numeric
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select coalesce(sum(case when entry_type = 'earned' then amount_pct else -amount_pct end), 0)
+  from public.card_watch_credit_ledger
+  where user_id = p_user;
+$$;
+
+create or replace function public.card_watch_discount_cap()
+returns numeric
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select case
+    when value is null or jsonb_typeof(value) = 'null' then null
+    else (value #>> '{}')::numeric
+  end
+  from public.card_watch_settings
+  where key = 'discount_cap_pct';
+$$;
+
+-- confirmed by Scott Dec 17, 2026. One 5% credit per referred member or per submission.
+create or replace function public.card_watch_earn_referral(
+  p_code text, p_referred uuid, p_submission uuid
+) returns void
+language plpgsql
+volatile
+security definer
+set search_path = public
+as $$
+declare
+  v_code text := upper(trim(coalesce(p_code, '')));
+  v_owner uuid;
+begin
+  if v_code = '' then return; end if;
+  select user_id into v_owner from public.card_watch_profiles where referral_code = v_code;
+  if not found or v_owner is null then return; end if;
+  if p_referred is not null and p_referred = v_owner then return; end if;
+  if p_referred is not null and exists (
+    select 1 from public.card_watch_credit_ledger
+    where user_id = v_owner and entry_type = 'earned' and referred_user_id = p_referred
+  ) then return; end if;
+  if p_submission is not null and exists (
+    select 1 from public.card_watch_credit_ledger
+    where user_id = v_owner and entry_type = 'earned' and submission_id = p_submission
+  ) then return; end if;
+  insert into public.card_watch_credit_ledger (user_id, entry_type, amount_pct, referred_user_id, submission_id, note)
+  values (v_owner, 'earned', 5, p_referred, p_submission, 'Referral credit');
+end $$;
+
+create or replace function public.card_watch_record_referral(p_code text)
+returns void
+language plpgsql
+volatile
+security definer
+set search_path = public
+as $$
+begin
+  if (select auth.uid()) is null then
+    raise exception 'Sign in before using a referral code';
+  end if;
+  perform public.card_watch_earn_referral(p_code, (select auth.uid()), null);
+end $$;
+
+create or replace function public.card_watch_my_credits()
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_user uuid := (select auth.uid());
+begin
+  if v_user is null then
+    return jsonb_build_object('remaining_pct', 0, 'cap_pct', null);
+  end if;
+  return jsonb_build_object(
+    'remaining_pct', public.card_watch_credit_balance(v_user),
+    'cap_pct', public.card_watch_discount_cap()
+  );
+end $$;
+
+revoke all on function public.card_watch_credit_balance(uuid) from public, anon, authenticated;
+revoke all on function public.card_watch_discount_cap() from public, anon, authenticated;
+revoke all on function public.card_watch_earn_referral(text, uuid, uuid) from public, anon, authenticated;
+revoke all on function public.card_watch_record_referral(text) from public, anon, authenticated;
+revoke all on function public.card_watch_my_credits() from public, anon, authenticated;
+grant execute on function public.card_watch_record_referral(text) to authenticated;
+grant execute on function public.card_watch_my_credits() to authenticated;
+
+-- The sheet quote reads the percent intake_submit already stored. It does not
+-- return a name, email, or the member code.
+create or replace function public.card_watch_recorded_discount(p_order text)
+returns jsonb
+language plpgsql
+stable
+security definer
+set search_path = public
+as $$
+declare
+  v_discount text;
+begin
+  if to_regclass('public.submissions') is null then
+    return jsonb_build_object('apply', false);
+  end if;
+  select card_watch_discount into v_discount
+  from public.submissions
+  where code = left(trim(coalesce(p_order, '')), 40)
+  limit 1;
+  if v_discount is null or v_discount !~ '^[0-9]+(\.[0-9]+)?%$' then
+    return jsonb_build_object('apply', false);
+  end if;
+  return jsonb_build_object('apply', true, 'discount', v_discount);
+end $$;
+
+revoke all on function public.card_watch_recorded_discount(text) from public, anon, authenticated;
+grant execute on function public.card_watch_recorded_discount(text) to anon, authenticated;
+
+create table if not exists public.card_watch_addon_prices (
+  code       text primary key check (code in ('per_day', 'pkg_5', 'pkg_15', 'pkg_30')),
+  days       integer,
+  price      numeric(8,2) not null check (price >= 0),
+  sort_order integer not null
+);
+
+insert into public.card_watch_addon_prices (code, days, price, sort_order) values
+  ('per_day', null, 1.25, 0),
+  ('pkg_5', 5, 4.99, 1),
+  ('pkg_15', 15, 13.99, 2),
+  ('pkg_30', 30, 25.99, 3)
+on conflict (code) do update
+  set days = excluded.days, price = excluded.price, sort_order = excluded.sort_order;
+
+alter table public.card_watch_addon_prices enable row level security;
+drop policy if exists card_watch_addon_prices_read on public.card_watch_addon_prices;
+create policy card_watch_addon_prices_read on public.card_watch_addon_prices
+  for select to anon, authenticated
+  using (true);
+
+revoke all on table public.card_watch_addon_prices from public, anon, authenticated;
+grant select on table public.card_watch_addon_prices to anon, authenticated;
+
+comment on table public.card_watch_addon_prices is
+  'Add-on prices confirmed by Scott Dec 17, 2026: $1.25 per day, 5 days $4.99, 15 days $13.99, 30 days $25.99. Using this list for both priority posts and nationwide promotion is [to confirm].';

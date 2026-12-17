@@ -174,9 +174,56 @@
 .cw-app .cw-error { color: var(--orange); }
 .cw-app .cw-ok { color: var(--cyan); }
 
+.cw-addon {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg-panel-2);
+}
+.cw-addon legend { color: var(--white); font-weight: 600; padding: 0 6px; }
+.cw-total { color: var(--cyan); font-size: 20px; }
+.cw-days[hidden] { display: none !important; }
+.field input[type="number"] {
+  width: 100%;
+  background: var(--bg-panel-2);
+  border: 1px solid var(--line);
+  color: var(--white);
+  padding: 11px 12px;
+  border-radius: 6px;
+  font-family: 'Space Grotesk', sans-serif;
+  font-size: 16px;
+}
+button:disabled, .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+.cw-review {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 12px;
+}
+.cw-review th, .cw-review td {
+  text-align: left;
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--line);
+  color: var(--white);
+  vertical-align: top;
+}
+.cw-review th { color: var(--muted); font-weight: 600; }
+.cw-review input {
+  width: 100%;
+  margin-bottom: 8px;
+  background: var(--bg-panel-2);
+  border: 1px solid var(--line);
+  color: var(--white);
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 16px;
+}
+
 @media (max-width: 700px) {
   .cw-app h1 { font-size: 26px; }
-  .cw-actions .btn { width: 100%; text-align: center; }
+  .cw-actions .btn, .cw-addon .btn { width: 100%; text-align: center; }
+  .cw-review { display: block; overflow-x: auto; }
   .cw-app .row2 { flex-direction: column; gap: 0; }
   .field input, .field select, .field textarea { font-size: 16px; }
   .cw-facts div { grid-template-columns: 1fr; gap: 2px; }

@@ -836,7 +836,7 @@
           <label for="f-card-watch">Card Watch member code <span class="hint-inline">(optional)</span></label>
           <input type="text" id="f-card-watch" placeholder="CW-XXXXXX" maxlength="9" autocapitalize="characters" autocomplete="off" spellcheck="false">
           <div class="referral-msg" id="card-watch-msg"></div>
-          <div class="detail-hint">Enter the code from your Card Watch profile. It is checked when you submit, and it applies only while the membership is active. It does not combine with a referral code. confirmed by Scott Dec 17, 2026.</div>
+          <div class="detail-hint">Enter the code from your Card Watch profile. It is checked when you submit, and it applies only while the membership is active. The 10% member discount does not stack with a referral code. Banked referral credits on that code are applied too. Whether they can raise the total above 10% is [to confirm]. confirmed by Scott Dec 17, 2026.</div>
         </div>
         </div>
         <div class="form-col form-col-cards">
@@ -1319,7 +1319,7 @@ function checkReferralInput(){
   const code = referralInput.value.trim().toUpperCase();
   const memberCode = (document.getElementById('f-card-watch').value || '').trim();
   if(memberCode){
-    referralMsg.textContent = 'A Card Watch member code is entered, so the referral discount is not added. The member code is checked when you submit. confirmed by Scott Dec 17, 2026.';
+    referralMsg.textContent = 'A Card Watch member code is entered, so a referral-code discount is not added. Banked referral credits on that code are applied when you submit. Whether they can raise the total above 10% is [to confirm]. confirmed by Scott Dec 17, 2026.';
     referralMsg.className = 'referral-msg';
     return;
   }
@@ -1351,7 +1351,7 @@ function checkCardWatchInput(){
     cardWatchMsg.textContent = '';
     cardWatchMsg.className = 'referral-msg';
   }else{
-    cardWatchMsg.textContent = 'This code is checked when you submit. It is 10% off while the membership is active, and it is used instead of a referral code. confirmed by Scott Dec 17, 2026.';
+    cardWatchMsg.textContent = 'This code is checked when you submit. It is 10% off while the membership is active, and it is used instead of a referral-code discount. Banked referral credits on the code are applied too. Whether they can raise the total above 10% is [to confirm]. confirmed by Scott Dec 17, 2026.';
     cardWatchMsg.className = 'referral-msg';
   }
   checkReferralInput();
@@ -2707,7 +2707,7 @@ form.addEventListener('submit', async (e) => {
     submitBtn.textContent = 'SUBMIT CARD(S)';
     return;
   }
-  if(cardWatchCode && (!portal || portal.card_watch_discount !== '10%')){
+  if(cardWatchCode && (!portal || !/^\d+(?:\.\d+)?%$/.test(String(portal.card_watch_discount || '')))){
     formMsg.textContent = 'The Card Watch member code could not be checked. Nothing was submitted. Please try again.';
     formMsg.className = 'form-msg err';
     submitBtn.disabled = false;
@@ -2726,7 +2726,7 @@ form.addEventListener('submit', async (e) => {
   }
   const record = {
     id, name, email, phone, deliveryMethod, address, insuredShipping, referralCode,
-    cardWatchCode: cardWatchCode && portal && portal.card_watch_discount === '10%' ? portal.card_watch_code : '',
+    cardWatchCode: cardWatchCode && portal && /^\d+(?:\.\d+)?%$/.test(String(portal.card_watch_discount || '')) ? portal.card_watch_code : '',
     cards,
     agreedToTerms: true,
     status: 'New',
