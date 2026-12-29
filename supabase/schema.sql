@@ -4,7 +4,8 @@
 -- Safe to re-run: it only creates what's missing and replaces functions.
 -- =====================================================================
 
-create extension if not exists pgcrypto;
+create schema if not exists extensions;
+create extension if not exists pgcrypto with schema extensions;
 
 -- ---------------------------------------------------------------- admins
 -- Anyone whose login email is in this table can see and edit everything.
@@ -21,7 +22,7 @@ returns boolean language sql stable security definer set search_path = public as
 $$;
 
 create or replace function public.rand_key(n int default 18)
-returns text language sql volatile as $$ select encode(gen_random_bytes(n), 'hex') $$;
+returns text language sql volatile as $$ select encode(extensions.gen_random_bytes(n), 'hex') $$;
 
 -- ------------------------------------------------------------- customers
 -- A customer "profile". One private link (share_token) shows everything
@@ -1087,7 +1088,10 @@ grant select, insert, update, delete on public.grading_stage_events to authentic
 -- numbers, street addresses, cert numbers, and account names stay off that
 -- read path. A shop or individual can insert and edit only their own rows.
 
-create extension if not exists pgcrypto;
+create schema if not exists extensions;
+create extension if not exists pgcrypto with schema extensions;
+grant usage on schema extensions to anon, authenticated;
+grant execute on function extensions.gen_random_uuid() to anon, authenticated;
 
 -- --------------------------------------------------------------------- tables
 
@@ -1214,7 +1218,7 @@ begin
   for n in 1..12 loop
     code := 'CW-';
     for i in 1..6 loop
-      code := code || substr(alphabet, 1 + (get_byte(gen_random_bytes(1), 0) % length(alphabet)), 1);
+      code := code || substr(alphabet, 1 + (get_byte(extensions.gen_random_bytes(1), 0) % length(alphabet)), 1);
     end loop;
     if not exists (
       select 1 from public.card_watch_members m where m.member_discount_code = code
@@ -1267,7 +1271,7 @@ begin
     or new.referral_code is null
     or btrim(new.referral_code) = ''
   ) then
-    new.referral_code := 'CW-' || upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 8));
+    new.referral_code := 'CW-' || upper(substr(replace(extensions.gen_random_uuid()::text, '-', ''), 1, 8));
   elsif tg_op = 'UPDATE' and (select auth.uid()) is not null then
     new.referral_code := old.referral_code;
     new.user_id := old.user_id;

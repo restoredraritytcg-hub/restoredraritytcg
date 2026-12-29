@@ -6,6 +6,13 @@ do $$ begin
   if not exists (select 1 from pg_roles where rolname = 'anon') then create role anon; end if;
   if not exists (select 1 from pg_roles where rolname = 'authenticated') then create role authenticated; end if;
 end $$;
+-- Supabase keeps pgcrypto in extensions. Card Watch functions pin search_path
+-- to public, so tests install the extension the same way.
+create schema if not exists extensions;
+create extension if not exists pgcrypto with schema extensions;
+grant usage on schema extensions to anon, authenticated;
+grant execute on function extensions.gen_random_bytes(integer) to anon, authenticated;
+grant execute on function extensions.gen_random_uuid() to anon, authenticated;
 create schema if not exists auth;
 create table if not exists auth.users (id uuid primary key);
 create or replace function auth.jwt() returns jsonb language sql stable as $$

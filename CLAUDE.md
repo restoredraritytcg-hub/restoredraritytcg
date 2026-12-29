@@ -779,6 +779,17 @@ arrow keys (Alt = outer marker), save, or reset to auto.
     referred member's first payment, what the nationwide add-on changes on the public list, whether the
     public pages should say "stolen", and data retention or account deletion.
 
+37. **Built Dec 29, 2026 (PR, not merged): Card Watch member codes can call pgcrypto.**
+    `supabase/2026-12-17_card_watch.sql` was applied on the live project. `card_watch_member_code()`
+    failed with `function gen_random_bytes(integer) does not exist` because the function sets
+    `search_path = public` and pgcrypto is in `extensions`. The same pin is on
+    `card_watch_touch_profile()`, which calls `gen_random_uuid()`. No other Card Watch function
+    calls pgcrypto. Fix: `supabase/2026-12-29_card_watch_pgcrypto_fix.sql` recreates those two
+    functions with `extensions.gen_random_bytes` and `extensions.gen_random_uuid`, same signature,
+    security, search_path, and grants. The same calls are updated in `2026-12-17_card_watch.sql`
+    and `schema.sql`. Not in `RUN-NEXT-in-Supabase.sql`.
+    **Owner step:** run `supabase/2026-12-29_card_watch_pgcrypto_fix.sql` on the live project.
+    Do not merge this until that is reviewed.
 
 **Keep this file current:** the owner wants this Status section updated whenever a step is finished or a
 next step is decided — do it as part of the work, without being asked.
