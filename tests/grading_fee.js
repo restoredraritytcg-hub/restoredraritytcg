@@ -107,20 +107,24 @@ check("no tracker when the stage was never set", G.gradingCustomerHtml({
   cards: [{ ...submission.cards[0], grader_stage: "", grading_lot_id: lotId }],
 }) === "");
 
-// Missing-SQL warning. The panel warns only when a loaded card row has no grader_stage key.
-// After 2026-11-25_grading_stages.sql, select * includes grader_stage (default ''), so the warning stays off.
-const warn = /if \(cards\.length && !\("grader_stage" in cards\[0\]\) && !DEMO\)/;
-check("warning condition is the missing grader_stage key", warn.test(src));
+// Missing-SQL warning. Main's later portal load also warns when the grading tables
+// themselves failed to load (`gradingTablesReady === false`). A loaded card row with
+// no grader_stage key still warns. After 2026-11-25_grading_stages.sql, select *
+// includes grader_stage (default ''), so the column check stays off.
+const warn = /if \(\(opts\.gradingTablesReady === false \|\| \(cards\.length && !\("grader_stage" in cards\[0\]\)\)\) && !DEMO\)/;
+check("warning condition is the missing grader_stage key or unloaded grading tables", warn.test(src));
 check("schema adds cards.grader_stage", /grader_stage text not null default ''/.test(schema) && /grader_stage text not null default ''/.test(stages));
 check("schema has grading_lots and grading_stage_events", /create table if not exists public\.grading_lots/.test(schema) && /create table if not exists public\.grading_stage_events/.test(schema));
 check("setting a stage links the card to a lot", /new\.grading_lot_id := private\.grading_lot_for/.test(schema));
 check("portal_get returns both tracking numbers", /'ship_tracking', l\.ship_tracking, 'return_tracking', l\.return_tracking/.test(schema));
-function wouldWarn(cards, demo) {
-  return !!(cards.length && !("grader_stage" in cards[0]) && !demo);
+function wouldWarn(cards, demo, tablesReady) {
+  return !!(((tablesReady === false) || (cards.length && !("grader_stage" in cards[0]))) && !demo);
 }
 check("no warning when the column is on the row", !wouldWarn([{ id: "c", grader_stage: "" }], false));
 check("warning when the column is absent", wouldWarn([{ id: "c" }], false));
+check("warning when the grading tables did not load", wouldWarn([{ id: "c", grader_stage: "" }], false, false));
 check("demo does not warn when the column is absent", !wouldWarn([{ id: "c" }], true));
+check("demo does not warn when the grading tables did not load", !wouldWarn([{ id: "c", grader_stage: "" }], true, false));
 
 if (failed) {
   console.error(failed + " failed");

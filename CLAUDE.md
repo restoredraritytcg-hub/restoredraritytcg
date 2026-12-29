@@ -87,6 +87,15 @@ arrow keys (Alt = outer marker), save, or reset to auto.
 - Admin portal installs from Safari → Share → Add to Home Screen as "RR Portal": `portal/manifest.webmanifest`
   (scope `portal/`, start `admin.html`), icons in `portal/icons/` (cropped from the site's Mewtwo logo), Apple
   meta tags in `admin.html` / `scan.html`. No service worker on purpose (uploads must never be served stale).
+  Local JS/CSS (and the portal manifest link) carry `?v=YYYYMMDDx`, the same string as `ASSET_VERSION` in
+  `portal/common.js` and `<meta name="rr-asset">`. Search for the old string and bump them together. The public
+  footer's `build vMM-DDx` is a separate stamp for customer-facing copy. Returning to the installed
+  app (standalone, or iOS `navigator.standalone`) renews the Supabase session with `refreshSession()` and
+  reloads data (including grading lots). A desktop window `focus`, or a hide shorter than 45 seconds, does not.
+  Open forms are left alone until the user leaves them or taps Refresh: `#/new`, `#/site`, Adjust services
+  (`#svbody`), a dirty or focused field (customer, submission, card, quote discount, grading lot), a photo or
+  scan upload, an open modal, and an unsaved scan-station capture. A newer `rr-asset` on the server reloads
+  the page once, and that reload waits too while a form is open. An expired session shows the sign-in form.
 - Customer page `view.html` has Apple tags + icon ("My Cards") but **no manifest**, so iOS keeps the full private
   link; `view.js` also remembers the last valid token in localStorage (`rr-view-token`) and uses it when the hash
   has none.
@@ -626,17 +635,66 @@ arrow keys (Alt = outer marker), save, or reset to auto.
     new version → run `setupGradingReminders` once (daily 9 AM Central trigger + "Grading Lots" tab) → merge. Optional: Script
     property `SUPABASE_SERVICE_ROLE` lets the reminder re-check the portal right before sending.
 
-32. **Built Nov 30, 2026 (draft PR, not merged): grading submission fee is $20 for the first card and $10 for each
-    additional card.** The grading company's own fees stay separate, and Grade-Ready Evaluation stays its own service.
-    The same four payment steps remain. Added to another service, grading is $10 per card (`gradingAddon`). The fee
-    includes a packed, insured, tracked shipment to the grader. Return insurance is optional and at the customer's
-    cost. The day-25 pickup reminder no longer says the return trip is packaged with insurance. What's included:
-    intake prep and inspection; submission paperwork to PSA, CGC, BGS, or TAG; that shipment to the grader; status
-    on the customer's private link and on homepage Track; coordinated return shipping. The grading company alone
-    assigns the grade. Defaults live in `index.html`, `js/live-prices.js`, `portal/site.js`, and `apps-script/Code.gs`.
-    A price list already saved in `site_content` still wins until Website → Prices is updated and saved. Quotes
-    follow the new `Code.gs` after it is pasted and deployed. Build **v11-30a**. No Supabase SQL for this price change.
-    Terms section 6 was not edited.
+32. **Built Dec 1, 2026 (draft PR, not merged): iPhone Home Screen app loads current code and data (RR-020).**
+    The installed portal (`apple-mobile-web-app-capable`) was keeping old JS and, on resume, could treat an
+    expired sign-in as "isn't on the admin list" or show an empty grading panel. No service worker (still on
+    purpose). Local JS/CSS/manifest links on the portal pages and the public pages (`/site.css`, `/js/live-prices.js`,
+    `/js/site-chrome.js`, `/js/centering.js`, portal scripts, `pricing-defaults.js`) use `?v=20261201a`. The same
+    string is `portal/common.js` `ASSET_VERSION` and `<meta name="rr-asset">`. The public footer stays **build v11-25a**
+    because this did not change customer-facing copy; that `build vMM-DDx` stamp and the `?v=YYYYMMDDx` asset string
+    are bumped separately. Admin, customer link, and scan station listen for `visibilitychange` (when visible),
+    `pageshow` (including bfcache), and `focus`, debounced into one refresh that calls `refreshSession()` before
+    `loadAll()`. Refresh stays on the admin header and is on the customer link and scan station, sized for a phone
+    width. `loadAll()` also reads `grading_lots` and `grading_stage_events` (a missing table warns; an auth or
+    permission error is not turned into an empty list). `?demo` does not prompt for a sign-in. No Supabase SQL and
+    no Apps Script paste. **Owner step:** review and merge the draft PR when this should go live. The first open
+    after merge still depends on iOS fetching the HTML once; after this version is running, a later `rr-asset`
+    change reloads the installed app without deleting the Home Screen icon. The standalone Scan Station at
+    `/scanner/` was left as-is (its own app).
+
+33. **Built Dec 1, 2026 (draft PR, not merged): newest intakes stay at the top of the list.**
+    Admin submissions, each customer's submissions, the scan station's submission list, demo mode, and the
+    customer link list intakes by `created_at` descending. A missing or invalid timestamp sorts after every
+    real one. When two timestamps match, the higher `id` comes first, then the higher submission code.
+    `api.loadAll()` asks Supabase for submissions in that order (`created_at` descending, nulls last, then
+    `id` descending) on every 1,000-row page, then sorts the loaded rows the same way, so a later page cannot
+    drop or repeat an intake. Status filters and "Needs email" keep this order. The customer list stays
+    alphabetical, and cards on an order stay in card-number order. Cache-bust is `20261201b` (`ASSET_VERSION`,
+    `rr-asset`, and `?v=` on local JS/CSS), up from `20261201a`, so an installed Home Screen app reloads this
+    code. No Supabase SQL and no Apps Script paste. **Owner step:** review and merge the draft PR when this
+    should go live.
+
+34. **Built Dec 3, 2026 (draft PR, not merged): clicking back into the desktop window no longer wipes New submission (RR-021).**
+    Regression from the RR-020 resume listener (status 32): `watchResume` treated every window `focus` as a
+    resume, so alt-tabbing out of the desktop browser and back called `refreshAll` → `route()` → `newSubmission()`,
+    which replaced `#/new` with "Loading your services…" and a blank card row. `focus` is no longer a resume
+    signal. A `visibilitychange` refreshes only after the page was hidden for 45 seconds, or immediately when
+    the portal is the installed home-screen app. `pageshow` (including bfcache) still schedules a refresh, and
+    the same form guard applies: while a form, editor, modal, upload, or unsaved scan is open, the automatic
+    refresh renews the session but does not call `route()` or the stale-code `location.replace`. That covers
+    `#/new`, `#/site/*`, open Adjust services, dirty or focused customer / submission / card fields, the quote
+    discount, grading lot and stage edits, photo and scan uploads, and an unsaved scan-station capture.
+    Manual Refresh and the first load (including `?demo`) still rebuild. Cache-bust is `20261203a`
+    (`ASSET_VERSION`, `rr-asset`, and `?v=` on local JS/CSS), up from `20261201b`. No Supabase SQL and no
+    Apps Script paste. **Owner step:** review and merge the draft PR when this should go live.
+
+35. **Built Nov 30, 2026, updated Dec 29, 2026 onto current main: grading submission fee is $20 for the first card
+    and $10 for each additional card.** The grading company's own fees stay separate, and Grade-Ready Evaluation
+    stays its own service. The same four payment steps remain. Added to another service, grading is $10 per card
+    (`gradingAddon`). The fee includes a packed, insured, tracked shipment to the grader. Return insurance is
+    optional and at the customer's cost. The day-25 pickup reminder no longer says the return trip is packaged
+    with insurance. What's included: intake prep and inspection; submission paperwork to PSA, CGC, BGS, or TAG;
+    that shipment to the grader; status on the customer's private link and on homepage Track; coordinated return
+    shipping. The grading company alone assigns the grade. Defaults live in `index.html`, `js/live-prices.js`,
+    `portal/site.js`, and `apps-script/Code.gs`. A price list already saved in `site_content` still wins until
+    Website → Prices is updated and saved. Quotes follow the new `Code.gs` after it is pasted and deployed.
+    Cleaning and evaluation bulk tiers, the Dec 3 asset-version scheme, and the later portal resume/intake-order
+    work stay as they are on `main`. Cache-bust is `20261229a` (`ASSET_VERSION`, `rr-asset`, and `?v=` on local
+    JS/CSS), up from `20261203a`, so the new `live-prices.js` and portal price fallbacks load. Build **v11-30a**.
+    No Supabase SQL for this price change. Terms section 6 was not edited.
+    **Owner steps:** if Website → Prices already has a saved list, set Grading Submission to 20, "On its own,
+    each card after the first" to 10, and "Added to another service, per card" to 10, then Save. Paste
+    `apps-script/Code.gs` and deploy a new version so quotes and the day-25 email use this copy.
 
 **Keep this file current:** the owner wants this Status section updated whenever a step is finished or a
 next step is decided — do it as part of the work, without being asked.

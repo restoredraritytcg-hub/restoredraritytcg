@@ -116,7 +116,7 @@
     from{opacity:0;}
     to{opacity:1;}
   }
-  .hero-frame img{width:100%; display:block;}
+  .hero-frame img{width:100%; height:auto; object-fit:contain; display:block;}
   .hero-text{padding:0 20px; margin-top:-8px; position:relative;}
   .tagline{margin-top:0;}
   .hero-headline{
@@ -1181,14 +1181,9 @@ header{background:#070b16;}
   .intro-text{margin-top:8px; font-size:14px;}
   .hero-ctas{margin-top:16px; gap:10px;}
   .hero-frame{
-    max-height:min(36vh, 260px);
-    margin-top:8px;
-  }
-  .hero-frame img{
-    width:100%;
-    height:min(36vh, 260px);
-    object-fit:cover;
-    object-position:center 28%;
+    /* Full art at the file's own ratio. Cap the width to the text column so a wide phone doesn't turn it into a tall banner. */
+    width:min(100%, var(--maxw));
+    margin:8px auto 0;
   }
 }
 
