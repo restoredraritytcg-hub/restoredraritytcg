@@ -2,9 +2,9 @@
 import { api, DEMO, esc, $, $$, pill, progressSteps, renderReport, wireReport, thumbOf, mediaUrl,
   fmtDate, installLightbox, installHint, toast, pickedUpBox, pickedUpNote, watchResume,
   reloadIfCodeIsStale, isAuthError, sortIntakesNewestFirst, readEditingState,
-  editingBlocksResume, planResumeRefresh } from "./common.js?v=20261203a";
-import { psaCustomerHtml } from "./psa.js?v=20261203a";
-import { gradingCustomerHtml, stageLabel, normalLabel } from "./grading.js?v=20261203a";
+  editingBlocksResume, planResumeRefresh } from "./common.js?v=20261229a";
+import { psaCustomerHtml } from "./psa.js?v=20261229a";
+import { gradingCustomerHtml, stageLabel, normalLabel } from "./grading.js?v=20261229a";
 
 const CFG = window.RR_CONFIG || {};
 const app = $("#app");
@@ -58,7 +58,7 @@ async function renewCustomerSession() {
 }
 
 async function fetchData() {
-  if (DEMO) await import("./demo/demo-data.js?v=20261203a").catch(() => {});
+  if (DEMO) await import("./demo/demo-data.js?v=20261229a").catch(() => {});
   if (!token()) {
     fail("This link is missing its code. Please use the full link we sent you.");
     return false;

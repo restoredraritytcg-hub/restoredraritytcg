@@ -927,9 +927,9 @@ function sendPickupReminder_(sub, items) {
     p_('Just a reminder that ' + (n === 1 ? 'your restored card is' : 'your ' + n + ' restored cards are') + ' still waiting for you:') +
     cardTable_(items.map(function (it) { return { num: it.num, card: it.card, right: READY_STAGE }; }), 'STATUS') +
     p_(hand ? '<b>Reply to set up a pickup time</b>, or if it’s easier, you can elect to pay for return shipping instead and I’ll send ' +
-              (n === 1 ? 'it' : 'them') + ' out securely packaged with insurance.'
+              (n === 1 ? 'it' : 'them') + ' out packed. Return insurance is optional and at your cost.'
             : '<b>You can elect to pay for return shipping</b> and I’ll send ' + (n === 1 ? 'it' : 'them') +
-              ' out securely packaged with insurance, or we can set up an in-person pickup. Just reply to this email with what works for you.') +
+              ' out packed, or we can set up an in-person pickup. Return insurance is optional and at your cost. Just reply to this email with what works for you.') +
     callout_('<p style="margin:0;">To avoid holding fees, please arrange return or pickup within the next <b>' + (HOLDING_DAY - REMINDER_DAY) +
       ' days</b>. Starting <b>' + feeDate + '</b>, a holding fee of $' + FEE_PER_CARD_PER_DAY + ' per card, per day will apply.</p>') +
     refBox_(sub.ref) + trackButton_(sub.ref);
@@ -1035,15 +1035,15 @@ var QUOTE_PRICING = {
     { title: 'Base Repair',                         price: 35, type: 'repair' },
     { title: 'Major Repair',                        price: 50, type: 'repair' },
     { title: 'Slab Cracking',                       price: 15, type: 'addon' },  // on its own
-    { title: 'Grading Submission (PSA, CGC, BGS, TAG)', price: 15, type: 'grading' }  // on its own: first card
+    { title: 'Grading Submission (PSA, CGC, BGS, TAG)', price: 20, type: 'grading' }  // on its own: first card
   ],
   // Card Cleaning: 1–25 $10, 26–50 $7.50, 51+ $5. Same bands as evaluation.
   bulkCleaning: function (qty) { return qty >= 51 ? 5 : qty >= 26 ? 7.5 : 10; },
   // Grade-Ready Evaluation: 1–25 $20, 26–50 $16, 51+ $14.
   bulkEval: function (qty) { return qty >= 51 ? 14 : qty >= 26 ? 16 : 20; },
   slabAddon: 10,                 // slab cracking added to another service
-  gradingNext: 5,                // grading submission on its own: each card after the first
-  gradingAddon: 5,               // grading submission added to another service, per card
+  gradingNext: 10,               // grading submission on its own: each card after the first
+  gradingAddon: 10,              // grading submission added to another service, per card
   // Grading payments (all graders): grading + evaluation fees up front; 50% of the grader's base fee when the cards ship
   // to the grader, the other 50% 14 days later (unless agreed otherwise); return shipping + upcharges on the final
   // invoice, due within 72 hours.

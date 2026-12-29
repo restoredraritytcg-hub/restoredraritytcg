@@ -3,11 +3,11 @@ import { api, DEMO, esc, $, $$, pill, STATUSES, renderReport, wireReport, thumbO
   fmtDateTime, installLightbox, installHint, toast, customerLink, progressSteps, STAGE_LABEL,
   pickedUpBox, pickedUpNote, classifyAdminAccess, renewSession, watchResume, reloadIfCodeIsStale,
   signInMessage, pageHref, isAuthError, ASSET_VERSION, compareIntakesNewestFirst,
-  sortIntakesNewestFirst, readEditingState, editingBlocksResume, planResumeRefresh } from "./common.js?v=20261203a";
-import * as U from "./scanupload.js?v=20261203a";
-import { sitePage, quotePanel, wireQuote, currentPrices, saveServicesToSheet, saveGradingToSheet } from "./site.js?v=20261203a";
-import { levelFromService } from "./psa.js?v=20261203a";
-import { gradingPanel, wireGrading, stageLabel, isGrader } from "./grading.js?v=20261203a";
+  sortIntakesNewestFirst, readEditingState, editingBlocksResume, planResumeRefresh } from "./common.js?v=20261229a";
+import * as U from "./scanupload.js?v=20261229a";
+import { sitePage, quotePanel, wireQuote, currentPrices, saveServicesToSheet, saveGradingToSheet } from "./site.js?v=20261229a";
+import { levelFromService } from "./psa.js?v=20261229a";
+import { gradingPanel, wireGrading, stageLabel, isGrader } from "./grading.js?v=20261229a";
 
 const app = $("#app");
 let S = null; // { customers, submissions, cards, scans, photos }
@@ -217,7 +217,7 @@ async function refreshAll({ quiet = false, keepScroll = false, manual = false } 
 }
 
 async function start() {
-  if (DEMO) await import("./demo/demo-data.js?v=20261203a").catch(() => {});
+  if (DEMO) await import("./demo/demo-data.js?v=20261229a").catch(() => {});
   await refreshAll({ quiet: true, keepScroll: false, manual: true });
 }
 
@@ -372,7 +372,7 @@ function withGrading(service, grading, P, level = "") {
   let t = String(service || "").replace(/\s+—\s+grading.*$/i, "").trim();
   const solo = /^grading submission/i.test(t);
   if (!grading) return solo ? t : t.replace(/\s*\+\s*grading submission\s*\([^)]*\)/i, "").trim();
-  if (t && !solo && !/\+\s*grading submission/i.test(t)) t += ` + Grading Submission (${moneyTxt(P ? P.gradingAddon : 5)})`;
+  if (t && !solo && !/\+\s*grading submission/i.test(t)) t += ` + Grading Submission (${moneyTxt(P ? P.gradingAddon : 10)})`;
   return `${t} — ${grading === "Not sure yet" ? "grading company not chosen yet" : "grading: " + grading}${grading === "PSA" && level ? ` (${level})` : ""}`.trim();
 }
 /** PSA service level menu (from the price list). */
@@ -403,7 +403,7 @@ function buildMenu(P) {
     (other ? `<option value="other" selected>As written: ${esc(other)}</option>` : "");
   return { items, html };
 }
-/** "Base Repair ($35) + Slab Cracking ($10) + Grading Submission ($5) — grading: PSA" → menu pick + add-ons. */
+/** "Base Repair ($35) + Slab Cracking ($10) + Grading Submission ($10) — grading: PSA" → menu pick + add-ons. */
 function parseService(text, M) {
   const t = String(text || "").trim();
   const crack = /\+\s*slab\s*cracking/i.test(t), grade = /\+\s*grading\s*submission/i.test(t);

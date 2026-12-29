@@ -8,7 +8,7 @@
 // Payment rule (Nov 13, 2026): grading fee + any Grade-Ready Evaluation up front; 50% of PSA's fee when the cards ship to
 // PSA, the other 50% 14 days later (the owner can set another date per order when agreed); return shipping + upcharges
 // on the final invoice, due within 72 hours. Numbers come from the price list (psaPay).
-import { api, esc, $, $$, toast, fmtDate } from "./common.js?v=20261203a";
+import { api, esc, $, $$, toast, fmtDate } from "./common.js?v=20261229a";
 
 export const PSA_STEPS = [
   ["cleared", "Cleared for PSA"], ["shipped", "Shipped to PSA"], ["arrived", "Arrived at PSA"], ["grading", "Being graded"],
@@ -33,7 +33,7 @@ export function psaMoney(cards, P, extra = {}) {
   // Up front: every graded card's grading fee (first card / each after when on its own, add-on otherwise) + evaluations.
   for (const k of live) {
     const svc = String(k.service || "").trim();
-    if (k.grading) gradingFees += /^grading submission/i.test(svc) ? (soloSeen++ ? num(P.gradingNext) : num(gradeTier ? gradeTier.price : 15)) : num(P.gradingAddon);
+    if (k.grading) gradingFees += /^grading submission/i.test(svc) ? (soloSeen++ ? num(P.gradingNext) : num(gradeTier ? gradeTier.price : 20)) : num(P.gradingAddon);
     if (evalTier && svc.toLowerCase().startsWith(evalTier.title.toLowerCase())) evalFees += num(evalTier.price);
   }
   const lines = live.filter(isPsaCard).map((k) => {

@@ -6,8 +6,8 @@
 import { api, DEMO, esc, $, $$, pill, toast, STAGE_LABEL,   centeringGrades, classifyAdminAccess,
   renewSession, watchResume, reloadIfCodeIsStale, signInMessage, pageHref, isAuthError,
   ASSET_VERSION, sortIntakesNewestFirst, readEditingState, editingBlocksResume,
-  planResumeRefresh } from "./common.js?v=20261203a";
-import * as U from "./scanupload.js?v=20261203a";
+  planResumeRefresh } from "./common.js?v=20261229a";
+import * as U from "./scanupload.js?v=20261229a";
 
 const app = $("#app");
 let S = null;
@@ -147,7 +147,7 @@ async function refreshAll({ quiet = false, manual = false } = {}) {
 }
 
 async function start() {
-  if (DEMO) await import("./demo/demo-data.js?v=20261203a").catch(() => {});
+  if (DEMO) await import("./demo/demo-data.js?v=20261229a").catch(() => {});
   await refreshAll({ quiet: true, manual: true });
 }
 

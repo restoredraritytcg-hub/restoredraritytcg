@@ -11,7 +11,7 @@ function check(name, cond) {
   else { failed++; console.error("FAIL " + name); }
 }
 
-const VERSION = "20261203a";
+const VERSION = "20261229a";
 const root = path.join(__dirname, "..");
 
 // ---- load portal/common.js with a browser stand-in (demo, so nothing calls Supabase)

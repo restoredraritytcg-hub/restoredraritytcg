@@ -6,7 +6,7 @@ export const DEMO = new URLSearchParams(location.search).has("demo") ||
 // Cache-bust for local JS/CSS. Bump this together with every `?v=` and
 // `<meta name="rr-asset">` (search for the old string). The public footer's
 // "build vMM-DDx" is a separate stamp for customer-facing copy.
-export const ASSET_VERSION = "20261203a";
+export const ASSET_VERSION = "20261229a";
 
 // ------------------------------------------------------------ helpers
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
