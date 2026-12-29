@@ -1,7 +1,22 @@
 -- Local Card Watch checks. Never run this against the live project.
 -- After tests/grading_stages_stubs.sql and supabase/2026-12-17_card_watch.sql.
+-- Also re-apply supabase/2026-12-29_card_watch_pgcrypto_fix.sql before this file
+-- when checking the live upgrade path. Never run these files in Supabase.
 \set ON_ERROR_STOP on
 begin;
+
+-- The member-code function pins search_path to public. pgcrypto is in extensions.
+set local search_path = public;
+select public.card_watch_member_code() as member_code_probe;
+do $$
+declare
+  code text;
+begin
+  code := public.card_watch_member_code();
+  if code !~ '^CW-[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$' then
+    raise exception 'member code function returned %', code;
+  end if;
+end $$;
 
 insert into auth.users (id) values
   ('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'),
